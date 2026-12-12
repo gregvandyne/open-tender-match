@@ -28,7 +28,7 @@ tendermatch = "tendermatch.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-tendermatch = ["py.typed", "profiles/*.yaml"]
+tendermatch = ["py.typed", "profiles/*.yaml", "templates/*.html", "static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

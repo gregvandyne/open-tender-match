@@ -1,58 +1,102 @@
-"""Small Flask web UI and JSON API over the local notice store."""
+"""Flask web app: a single-page search UI plus a JSON API.
+
+Pages and data:
+
+* ``/``: the search UI (static HTML, CSS and JS; no inline scripts)
+* ``GET /api/meta``: CPV labels, countries, certification rules, default search
+* ``POST /api/search``: run a user-defined search against TED and score it
+* ``GET /api/matches``: matches for the server's configured profile
+* ``GET /api/notices/<id>``: one stored notice
+"""
 
 from __future__ import annotations
 
+import logging
 import os
 
-from flask import Flask, abort, jsonify, render_template_string, request
+from flask import Flask, abort, jsonify, render_template, request
 
+from . import requirements
 from .matching import match_notices
 from .profile import Profile
+from .reference import COUNTRIES, CPV_LABELS
+from .search import ALLOWED_DAYS, Fetcher, SearchError, SearchRequest, SearchService
 from .store import Store
 
-PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>open-tender-match</title>
-<style>
- body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#1a1a1a}
- .m{border:1px solid #ddd;border-radius:8px;padding:1rem;margin:.8rem 0}
- .v{font-weight:600;font-size:.8rem;padding:.15rem .5rem;border-radius:4px}
- .go{background:#d9f2e3}.review{background:#fff1cc}.no-go{background:#f6d6d6}
- .meta{color:#555;font-size:.9rem} ul{margin:.4rem 0 0 1.1rem;padding:0}
-</style></head><body>
-<h1>Tender matches</h1>
-<p class="meta">Profile: {{ profile.name }} - {{ matches|length }} matches from {{ total }} stored notices.
-JSON: <a href="/api/matches">/api/matches</a></p>
-{% for m in matches %}
-<div class="m">
- <span class="v {{ m.verdict }}">{{ m.verdict|upper }}</span>
- <strong>{{ m.notice.title }}</strong>
- <div class="meta">{{ '%.0f'|format(m.score*100) }}% - {{ m.notice.buyer }} {{ m.notice.country }}
- {% if m.notice.deadline %} - deadline {{ m.notice.deadline }}{% endif %}</div>
- <ul>{% for r in m.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
- {% if m.notice.url.startswith(('https://','http://')) %}<a href="{{ m.notice.url }}" rel="noopener noreferrer">Open notice</a>{% endif %}
-</div>
-{% else %}<p>No matches yet. Run <code>tendermatch fetch</code> or <code>tendermatch import</code>.</p>{% endfor %}
-</body></html>"""
+log = logging.getLogger("tendermatch")
+
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+        "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
 
 
-def create_app(profile: Profile | None = None, store: Store | None = None) -> Flask:
+def create_app(profile: Profile | None = None, store: Store | None = None,
+               fetcher: Fetcher | None = None) -> Flask:
     app = Flask(__name__)
     prof = profile or Profile.load(os.environ.get("TENDERMATCH_PROFILE", "health-tech-ai"))
     db = store or Store(os.environ.get("TENDERMATCH_DB", "tendermatch.db"))
+    if fetcher is None:
+        from .sources import ted
 
-    def current_matches():
-        include = request.args.get("all") == "1"
-        return match_notices(db.all(), prof, include_no_go=include)
+        fetcher = ted.fetch
+    service = SearchService(fetcher=fetcher, on_fetched=db.upsert)
+
+    @app.after_request
+    def add_headers(resp):
+        for k, v in SECURITY_HEADERS.items():
+            resp.headers.setdefault(k, v)
+        return resp
 
     @app.get("/")
     def index():
-        return render_template_string(PAGE, profile=prof, matches=current_matches(), total=db.count())
+        return render_template("index.html")
+
+    @app.get("/api/meta")
+    def api_meta():
+        return jsonify({
+            "cpv": CPV_LABELS,
+            "countries": COUNTRIES,
+            "certifications": [{"id": r.id, "label": r.label} for r in requirements.RULES],
+            "days": list(ALLOWED_DAYS),
+            "default_search": {
+                "name": prof.name,
+                "cpv_codes": prof.cpv_codes,
+                "countries": [c for c in prof.countries if c in COUNTRIES],
+                "keywords": prof.keywords,
+                "certifications": [c for c in prof.capabilities_held if c in requirements.RULE_IDS],
+                "days": 14,
+            },
+        })
+
+    @app.post("/api/search")
+    def api_search():
+        try:
+            req = SearchRequest.parse(request.get_json(silent=True))
+        except SearchError as exc:
+            return jsonify({"error": str(exc)}), 400
+        try:
+            matches, fetched, cached = service.search(req)
+        except Exception:
+            log.exception("Search failed")
+            return jsonify({"error": "Couldn't reach TED right now. Please try again in a minute."}), 502
+        return jsonify({
+            "matches": [m.to_dict() for m in matches[:100]],
+            "total_matches": len(matches),
+            "fetched": fetched,
+            "cached": cached,
+        })
 
     @app.get("/api/matches")
     def api_matches():
         limit = request.args.get("limit", default=50, type=int)
-        return jsonify([m.to_dict() for m in current_matches()[:limit]])
+        include = request.args.get("all") == "1"
+        found = match_notices(db.all(), prof, include_no_go=include)
+        return jsonify([m.to_dict() for m in found[:limit]])
 
     @app.get("/api/notices/<path:notice_id>")
     def api_notice(notice_id: str):

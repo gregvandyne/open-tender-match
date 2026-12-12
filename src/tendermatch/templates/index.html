@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+  <title>Tender Match</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <header class="top">
+    <span class="brand">Tender&nbsp;Match</span>
+    <a class="ghost-link" href="https://github.com/gregvandyne/open-tender-match" rel="noopener noreferrer">Open source</a>
+  </header>
+
+  <main>
+    <section class="saved" id="saved" hidden>
+      <div class="saved-list" id="saved-list"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="search-title">
+      <h1 id="search-title">Find public tenders</h1>
+      <p class="hint">Add the CPV codes you sell under. We search the EU's TED database live.</p>
+
+      <label class="field-label" for="cpv-input">CPV codes</label>
+      <div class="chips" id="cpv-chips"></div>
+      <div class="combo">
+        <input id="cpv-input" type="text" inputmode="search" autocomplete="off"
+               placeholder="Type a code or a word, e.g. medical software" aria-autocomplete="list"
+               aria-controls="cpv-suggest">
+        <ul class="suggest" id="cpv-suggest" role="listbox" hidden></ul>
+      </div>
+
+      <details class="more">
+        <summary>Countries <span class="count" id="country-count"></span></summary>
+        <div class="toggles" id="country-toggles"></div>
+      </details>
+
+      <details class="more">
+        <summary>Keywords <span class="count" id="kw-count"></span></summary>
+        <p class="hint">Words that make a tender a closer fit, in any language.</p>
+        <div class="chips" id="kw-chips"></div>
+        <input id="kw-input" type="text" autocomplete="off" placeholder="Add a keyword and press Enter">
+      </details>
+
+      <details class="more">
+        <summary>Certifications you hold <span class="count" id="cert-count"></span></summary>
+        <p class="hint">Tenders that ask for something you don't hold are flagged for review.</p>
+        <div class="toggles" id="cert-toggles"></div>
+      </details>
+
+      <div class="row">
+        <div class="segmented" id="days" role="radiogroup" aria-label="Published in the last"></div>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="search-btn" type="button">Search</button>
+        <button class="secondary" id="save-btn" type="button">Save</button>
+        <button class="secondary" id="share-btn" type="button">Share</button>
+      </div>
+      <p class="error" id="form-error" role="alert" hidden></p>
+    </section>
+
+    <section aria-live="polite">
+      <div class="results-head" id="results-head" hidden>
+        <span id="results-count"></span>
+        <div class="tabs" id="filter-tabs" role="tablist"></div>
+      </div>
+      <div id="results"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>
