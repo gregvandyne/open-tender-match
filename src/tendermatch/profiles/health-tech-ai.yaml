@@ -9,7 +9,7 @@ description: >
   SaaS and integrated via HL7 FHIR.
 
 # ISO 3166-1 alpha-3 codes (as used by TED). Leave empty for all countries.
-countries: [NLD, BEL, DEU, AUT, CHE, FRA, DNK, SWE, NOR, FIN, IRL, ESP, ITA]
+countries: [NLD, BEL, DEU, AUT, CHE, FRA, DNK, SWE, NOR, FIN, IRL, ESP, ITA, GBR]
 
 # CPV codes you want to see. Matching is hierarchical: a notice coded
 # 48180000 (medical software packages) also partly matches 48000000.

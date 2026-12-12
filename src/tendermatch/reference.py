@@ -73,5 +73,5 @@ COUNTRIES: dict[str, str] = {
     "LVA": "Latvia", "LIE": "Liechtenstein", "LTU": "Lithuania", "LUX": "Luxembourg",
     "MLT": "Malta", "NLD": "Netherlands", "NOR": "Norway", "POL": "Poland",
     "PRT": "Portugal", "ROU": "Romania", "SVK": "Slovakia", "SVN": "Slovenia",
-    "ESP": "Spain", "SWE": "Sweden", "CHE": "Switzerland",
+    "ESP": "Spain", "SWE": "Sweden", "CHE": "Switzerland", "GBR": "United Kingdom",
 }

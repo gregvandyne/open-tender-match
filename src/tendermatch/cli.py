@@ -20,14 +20,19 @@ def _common(p: argparse.ArgumentParser) -> None:
 
 
 def cmd_fetch(args) -> int:
-    from .sources import ted
+    from .sources import SOURCES, fetch_all
 
     profile = Profile.load(args.profile)
     countries = None if args.all_countries else (profile.countries or None)
-    notices = list(ted.fetch(profile.cpv_codes, days=args.days, countries=countries, limit=args.limit))
-    n = Store(args.db).upsert(notices)
-    print(f"Fetched and stored {n} notices from TED (last {args.days} days).")
-    return 0
+    names = list(SOURCES) if args.source == "all" else [args.source]
+    result = fetch_all(profile.cpv_codes, days=args.days, countries=countries, limit=args.limit, names=names)
+    n = Store(args.db).upsert(result.notices)
+    for name, count in result.counts.items():
+        print(f"{SOURCES[name][0]}: {count} notices")
+    for msg in result.errors.values():
+        print(f"Warning: {msg}", file=sys.stderr)
+    print(f"Stored {n} notices (last {args.days} days).")
+    return 1 if result.errors and not result.counts else 0
 
 
 def cmd_import(args) -> int:
@@ -105,8 +110,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tendermatch", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("fetch", help="Fetch recent notices from TED")
+    p = sub.add_parser("fetch", help="Fetch recent notices from TED, Find a Tender (UK) and TenderNed (NL)")
     _common(p)
+    p.add_argument("--source", choices=["all", "ted", "uk_fts", "nl_tenderned"], default="all")
     p.add_argument("--days", type=int, default=3)
     p.add_argument("--limit", type=int, default=500)
     p.add_argument("--all-countries", action="store_true", help="Ignore the profile's country list")

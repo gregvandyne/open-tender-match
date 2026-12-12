@@ -271,7 +271,8 @@
       n.buyer ? el("span", { text: n.buyer }) : null,
       n.country ? el("span", { text: meta.countries[n.country] || n.country }) : null,
       left !== null ? el("span", { class: "due" + (left <= 7 ? " soon" : ""), text: left <= 0 ? "Due today" : `${left} days left` }) : null,
-      money(n.value_eur) ? el("span", { text: money(n.value_eur) }) : null));
+      money(n.value_eur) ? el("span", { text: money(n.value_eur) }) : null,
+      meta.sources[n.source] ? el("span", { text: meta.sources[n.source] }) : null));
 
     const bar = el("div", { class: "bar" }, el("span"));
     bar.firstChild.style.width = `${Math.round(m.score * 100)}%`;
@@ -328,6 +329,7 @@
       results = data;
       filter = "all";
       renderResults();
+      if (data.source_errors && data.source_errors.length) showError(`${data.source_errors.join(". ")}. Showing the rest.`);
     } catch (err) {
       $("results").replaceChildren();
       showError(err.message || "Search failed.");

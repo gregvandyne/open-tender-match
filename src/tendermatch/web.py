@@ -20,7 +20,8 @@ from . import requirements
 from .matching import match_notices
 from .profile import Profile
 from .reference import COUNTRIES, CPV_LABELS
-from .search import ALLOWED_DAYS, Fetcher, SearchError, SearchRequest, SearchService
+from .search import ALLOWED_DAYS, Fetcher, SearchError, SearchRequest, SearchService, SourcesUnavailable
+from .sources import SOURCES
 from .store import Store
 
 log = logging.getLogger("tendermatch")
@@ -41,9 +42,9 @@ def create_app(profile: Profile | None = None, store: Store | None = None,
     prof = profile or Profile.load(os.environ.get("TENDERMATCH_PROFILE", "health-tech-ai"))
     db = store or Store(os.environ.get("TENDERMATCH_DB", "tendermatch.db"))
     if fetcher is None:
-        from .sources import ted
+        from .sources import fetch_all
 
-        fetcher = ted.fetch
+        fetcher = fetch_all
     service = SearchService(fetcher=fetcher, on_fetched=db.upsert)
 
     @app.after_request
@@ -63,6 +64,7 @@ def create_app(profile: Profile | None = None, store: Store | None = None,
             "countries": COUNTRIES,
             "certifications": [{"id": r.id, "label": r.label} for r in requirements.RULES],
             "days": list(ALLOWED_DAYS),
+            "sources": {k: v[0] for k, v in SOURCES.items()},
             "default_search": {
                 "name": prof.name,
                 "cpv_codes": prof.cpv_codes,
@@ -80,14 +82,19 @@ def create_app(profile: Profile | None = None, store: Store | None = None,
         except SearchError as exc:
             return jsonify({"error": str(exc)}), 400
         try:
-            matches, fetched, cached = service.search(req)
+            matches, result, cached = service.search(req)
+        except SourcesUnavailable:
+            return jsonify({"error": "Couldn't reach the tender databases right now. "
+                                     "Please try again in a minute."}), 502
         except Exception:
             log.exception("Search failed")
-            return jsonify({"error": "Couldn't reach TED right now. Please try again in a minute."}), 502
+            return jsonify({"error": "Search failed. Please try again in a minute."}), 502
         return jsonify({
             "matches": [m.to_dict() for m in matches[:100]],
             "total_matches": len(matches),
-            "fetched": fetched,
+            "fetched": len(result.notices),
+            "sources": {k: {"label": SOURCES.get(k, (k,))[0], "count": v} for k, v in result.counts.items()},
+            "source_errors": list(result.errors.values()),
             "cached": cached,
         })
 

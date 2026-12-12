@@ -17,6 +17,7 @@ from . import requirements
 from .models import Match, Notice
 from .profile import Profile
 from .reference import COUNTRIES
+from .sources import FetchResult
 
 MAX_CPV = 30
 MAX_KEYWORDS = 30
@@ -30,6 +31,10 @@ _CPV_RE = re.compile(r"^\d{8}$")
 
 class SearchError(ValueError):
     """Invalid search request (shown to the user)."""
+
+
+class SourcesUnavailable(RuntimeError):
+    """Every source that should have answered failed."""
 
 
 @dataclass(frozen=True)
@@ -110,28 +115,32 @@ class SearchService:
     fetcher: Fetcher
     on_fetched: Callable[[list[Notice]], Any] | None = None
     ttl: float = CACHE_TTL
-    _cache: dict[tuple, tuple[float, list[Notice]]] = field(default_factory=dict)
+    _cache: dict[tuple, tuple[float, FetchResult]] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def notices_for(self, req: SearchRequest) -> tuple[list[Notice], bool]:
+    def notices_for(self, req: SearchRequest) -> tuple[FetchResult, bool]:
         now = time.monotonic()
         with self._lock:
             hit = self._cache.get(req.fetch_key)
             if hit and now - hit[0] < self.ttl:
                 return hit[1], True
-        notices = list(self.fetcher(list(req.cpv_codes), days=req.days,
-                                    countries=list(req.countries) or None, limit=250))
-        with self._lock:
-            if len(self._cache) >= CACHE_MAX:
-                oldest = min(self._cache, key=lambda k: self._cache[k][0])
-                del self._cache[oldest]
-            self._cache[req.fetch_key] = (now, notices)
+        out = self.fetcher(list(req.cpv_codes), days=req.days,
+                           countries=list(req.countries) or None, limit=250)
+        result = out if isinstance(out, FetchResult) else FetchResult(notices=list(out))
+        if result.errors and not result.counts:
+            raise SourcesUnavailable(list(result.errors.values()))
+        if not result.errors:  # don't cache partial results
+            with self._lock:
+                if len(self._cache) >= CACHE_MAX:
+                    oldest = min(self._cache, key=lambda k: self._cache[k][0])
+                    del self._cache[oldest]
+                self._cache[req.fetch_key] = (now, result)
         if self.on_fetched:
-            self.on_fetched(notices)
-        return notices, False
+            self.on_fetched(result.notices)
+        return result, False
 
-    def search(self, req: SearchRequest) -> tuple[list[Match], int, bool]:
+    def search(self, req: SearchRequest) -> tuple[list[Match], FetchResult, bool]:
         from .matching import match_notices
 
-        notices, cached = self.notices_for(req)
-        return match_notices(notices, req.to_profile()), len(notices), cached
+        result, cached = self.notices_for(req)
+        return match_notices(result.notices, req.to_profile()), result, cached

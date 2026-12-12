@@ -6,7 +6,7 @@ Settings (environment variables):
 * ``TENDERMATCH_DB``: SQLite path (default ``tendermatch.db``)
 * ``TENDERMATCH_SEED_FILE``: JSON notices to import at startup, e.g. the bundled
   ``examples/sample_notices.json``, so a fresh deploy has something to show
-* ``TENDERMATCH_FETCH_DAYS``: if set, fetch that many days of TED notices in a
+* ``TENDERMATCH_FETCH_DAYS``: if set, fetch that many days of notices from all sources in a
   background thread at startup (the page is served while it runs)
 """
 
@@ -46,13 +46,13 @@ def _fetch_in_background() -> None:
         return
 
     def run() -> None:
-        from .sources import ted
+        from .sources import fetch_all
 
         try:
-            notices = list(ted.fetch(profile.cpv_codes, days=int(days), countries=profile.countries or None))
-            log.info("Fetched %d notices from TED", store.upsert(notices))
+            result = fetch_all(profile.cpv_codes, days=int(days), countries=profile.countries or None)
+            log.info("Fetched %d notices (%s)", store.upsert(result.notices), result.counts)
         except Exception:  # keep serving even if TED is unreachable
-            log.exception("TED fetch failed")
+            log.exception("Startup fetch failed")
 
     threading.Thread(target=run, name="ted-fetch", daemon=True).start()
 

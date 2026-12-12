@@ -77,7 +77,7 @@ def test_api_search_reports_source_failure(store):
 
     c = create_app(Profile.load("health-tech-ai"), store, fetcher=broken).test_client()
     r = c.post("/api/search", json={"cpv_codes": ["48180000"]})
-    assert r.status_code == 502 and "TED" in r.get_json()["error"]
+    assert r.status_code == 502 and "try again" in r.get_json()["error"]
 
 
 def test_cli_import_and_match(tmp_path, capsys):

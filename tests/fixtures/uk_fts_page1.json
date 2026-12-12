@@ -1,0 +1,40 @@
+{
+  "uri": "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages",
+  "releases": [
+    {
+      "ocid": "ocds-h6vhtk-04a1b2",
+      "id": "034567-2026",
+      "date": "2026-12-09T10:00:00Z",
+      "tag": ["tender"],
+      "buyer": {"id": "GB-NHS-1", "name": "Example NHS Foundation Trust"},
+      "tender": {
+        "title": "Remote patient monitoring platform",
+        "description": "Digital remote monitoring for virtual wards. DTAC and DSPT compliance required, FHIR integration.",
+        "classification": {"scheme": "CPV", "id": "48814000"},
+        "items": [{"id": "1", "additionalClassifications": [{"scheme": "CPV", "id": "72212180"}]}],
+        "tenderPeriod": {"endDate": "2027-01-25T12:00:00Z"},
+        "value": {"amount": 900000, "currency": "GBP"}
+      }
+    },
+    {
+      "ocid": "ocds-h6vhtk-04a1b3",
+      "id": "034568-2026",
+      "date": "2026-12-09T11:00:00Z",
+      "tag": ["tender"],
+      "parties": [{"name": "Example County Council", "roles": ["buyer"]}],
+      "tender": {
+        "title": "Grounds maintenance",
+        "classification": {"scheme": "CPV", "id": "77310000"},
+        "tenderPeriod": {"endDate": "2027-01-10T12:00:00Z"}
+      }
+    },
+    {
+      "ocid": "ocds-h6vhtk-04a0ff",
+      "id": "030001-2026",
+      "date": "2026-12-08T09:00:00Z",
+      "tag": ["award"],
+      "tender": {"title": "Clinical system (awarded)", "classification": {"scheme": "CPV", "id": "48814000"}}
+    }
+  ],
+  "links": {"next": "https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?cursor=abc"}
+}

@@ -2,7 +2,8 @@
 
 Open-source public tender matching for **health tech and AI software vendors**.
 
-It pulls procurement notices from public sources (EU TED today), scores each
+It pulls procurement notices from public sources (EU TED, UK Find a Tender
+and Dutch TenderNed), scores each
 one against a profile of what you sell, explains every match in plain words,
 and flags the regulatory requirements a health tech bid lives or dies on
 (MDR/IVDR, CE marking, ISO 13485, ISO 27001, NEN 7510, HDS, BSI C5, NHS
@@ -79,11 +80,11 @@ The fields:
 
 | Command | What it does |
 |---|---|
-| `tendermatch fetch [--days N]` | Fetch recent notices from TED into the local database |
+| `tendermatch fetch [--days N] [--source S]` | Fetch recent notices from all sources into the local database |
 | `tendermatch import FILE.json` | Import notices from any other source (see below) |
 | `tendermatch match [--all] [--json]` | Score and list matches |
 | `tendermatch digest [--email ADDR]` | Markdown digest, printed or emailed via `SMTP_*` settings |
-| `tendermatch serve` | Web UI at `/`, JSON at `/api/matches` and `/api/notices/<id>` |
+| `tendermatch serve` | Search UI at `/` (your own CPV codes, saved in your browser), JSON at `/api/search`, `/api/matches` and `/api/notices/<id>` |
 | `tendermatch mcp` | MCP server over stdio for AI assistants |
 | `tendermatch assess NOTICE_ID` | AI assessment of one notice (optional, see below) |
 
@@ -96,21 +97,35 @@ cron for a daily email.
 plan: connect the repository as a Blueprint, or create a Python web service
 with build command `pip install ".[server]"` and start command
 `gunicorn tendermatch.wsgi:app --bind 0.0.0.0:$PORT`. At startup it loads the
-sample notices (`TENDERMATCH_SEED_FILE`) and fetches recent TED notices in the
+sample notices (`TENDERMATCH_SEED_FILE`) and fetches recent notices from all sources in the
 background (`TENDERMATCH_FETCH_DAYS`). The free plan's disk is not persistent,
 so data is rebuilt on each restart.
 
 The page shows public tender data only and has no login, so anyone with the
 URL can see your profile's matches.
 
-## Other portals
+## Sources
 
-TED covers EU notices above the procurement thresholds. Many health IT
-tenders are below them and appear only on national portals. To add one,
-either:
+| Source | Covers | Notes |
+|---|---|---|
+| `ted` | EU/EEA tenders above the EU thresholds | TED Search API v3, filtered by CPV and country server-side |
+| `uk_fts` | UK tenders (Find a Tender Service) | OCDS API; CPV filtering happens locally |
+| `nl_tenderned` | Dutch tenders, including many below the EU thresholds | TenderNed's public JSON feed (undocumented; override the URL with `TENDERMATCH_TENDERNED_URL`) |
+
+Sources are queried in parallel, and one failing source doesn't stop the
+others. A source is skipped when the chosen countries exclude it.
+`tendermatch fetch --source uk_fts` fetches from just one.
+
+Above-threshold Dutch tenders appear on both TED and TenderNed, so you may
+see them twice.
+
+### Adding a portal
+
+Many health IT tenders are below the EU thresholds and appear only on
+national portals. To add one, either:
 
 1. write a source module in `src/tendermatch/sources/` that yields `Notice`
-   objects (see `ted.py`), or
+   objects (see `uk_fts.py`) and register it in `sources/__init__.py`, or
 2. export notices as JSON (a list of objects with at least `id` and `title`;
    see `examples/sample_notices.json`) and run `tendermatch import`.
 
@@ -148,9 +163,8 @@ Tools: `search_tenders`, `get_tender`, `get_profile`, `list_requirement_rules`.
 
 ## Status and limitations
 
-- Early version (0.1). The TED field mapping is written against the public
-  TED Search API v3 documentation and tested with fixtures. Please open an
-  issue if a live response doesn't parse.
+- Early version (0.1). Source parsers are tested with fixtures. Please open
+  an issue if a live response doesn't parse.
 - Semantic matching is a simple, dependency-free TF-IDF baseline. It works
   within one language; cross-language matching relies on your multilingual
   keywords. Plugging in an embedding model is a welcome contribution.
