@@ -18,6 +18,7 @@ dependencies = [
 [project.optional-dependencies]
 ai = ["anthropic>=1.0", "pydantic>=2"]
 mcp = ["mcp>=2.0"]
+server = ["gunicorn>=22"]
 dev = ["pytest>=8"]
 
 [project.scripts]

@@ -90,6 +90,19 @@ The fields:
 Run `tendermatch fetch && tendermatch digest --email you@example.com` from
 cron for a daily email.
 
+## Deploy (shareable link, works on a phone)
+
+`render.yaml` deploys the web UI to [Render](https://render.com) on the free
+plan: connect the repository as a Blueprint, or create a Python web service
+with build command `pip install ".[server]"` and start command
+`gunicorn tendermatch.wsgi:app --bind 0.0.0.0:$PORT`. At startup it loads the
+sample notices (`TENDERMATCH_SEED_FILE`) and fetches recent TED notices in the
+background (`TENDERMATCH_FETCH_DAYS`). The free plan's disk is not persistent,
+so data is rebuilt on each restart.
+
+The page shows public tender data only and has no login, so anyone with the
+URL can see your profile's matches.
+
 ## Other portals
 
 TED covers EU notices above the procurement thresholds. Many health IT

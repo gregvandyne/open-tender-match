@@ -61,3 +61,16 @@ def test_mcp_server_tools(store):
     tools = asyncio.run(server.list_tools())
     names = {t.name for t in tools}
     assert {"search_tenders", "get_tender", "get_profile", "list_requirement_rules"} <= names
+
+
+def test_wsgi_seeds_from_env(tmp_path, monkeypatch):
+    import importlib
+    import sys
+
+    monkeypatch.setenv("TENDERMATCH_DB", str(tmp_path / "w.db"))
+    monkeypatch.setenv("TENDERMATCH_SEED_FILE", str(SAMPLE))
+    monkeypatch.delenv("TENDERMATCH_FETCH_DAYS", raising=False)
+    sys.modules.pop("tendermatch.wsgi", None)
+    wsgi = importlib.import_module("tendermatch.wsgi")
+    assert wsgi.store.count() == 5
+    assert wsgi.app.test_client().get("/healthz").get_json() == {"ok": True, "notices": 5}

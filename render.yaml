@@ -1,0 +1,19 @@
+# One-click deploy on Render (Blueprint). Free plan: sleeps when idle, and the
+# SQLite database is reset on every restart, so it reseeds the sample notices
+# and fetches recent TED notices at startup.
+services:
+  - type: web
+    name: open-tender-match
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install ".[server]"
+    startCommand: gunicorn tendermatch.wsgi:app --bind 0.0.0.0:$PORT --workers 1 --threads 4
+    healthCheckPath: /healthz
+    envVars:
+      - key: TENDERMATCH_SEED_FILE
+        value: examples/sample_notices.json
+      - key: TENDERMATCH_FETCH_DAYS
+        value: "3"
+      - key: PYTHON_VERSION
+        value: "3.12.8"
