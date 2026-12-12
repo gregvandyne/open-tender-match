@@ -57,16 +57,29 @@ def test_uk_cpv_hierarchy():
     assert [n.title for n in out] == ["Remote patient monitoring platform"]
 
 
-def test_tenderned_parse_filter_and_window(monkeypatch):
-    page = json.loads((FIX / "nl_tenderned_page0.json").read_text())
+class RoutingSession:
+    """Serves the TenderNed list page and per-publication details by URL."""
 
+    def __init__(self):
+        self.calls = []
+
+    def get(self, url, params=None, timeout=None, headers=None):
+        self.calls.append(url)
+        if url.endswith("/publicaties"):
+            return Resp(json.loads((FIX / "nl_tenderned_page0.json").read_text()))
+        pid = url.rsplit("/", 1)[-1]
+        path = FIX / f"nl_tenderned_detail_{pid}.json"
+        return Resp(json.loads(path.read_text()) if path.exists() else {})
+
+
+def test_tenderned_reads_details_filters_and_stops_at_window(monkeypatch):
     class FixedDate(date):
         @classmethod
         def today(cls):
             return date(2026, 12, 12)
 
     monkeypatch.setattr(nl_tenderned, "date", FixedDate)
-    session = Session([page])
+    session = RoutingSession()
     out = list(nl_tenderned.fetch(["48180000"], days=14, session=session))
     assert [n.id for n in out] == ["nl_tenderned:345678"]
     n = out[0]
@@ -74,7 +87,16 @@ def test_tenderned_parse_filter_and_window(monkeypatch):
     assert n.country == "NLD" and n.cpv_codes == ["48180000"]
     assert n.deadline == date(2027, 1, 30)
     assert n.url.endswith("/345678")
-    assert len(session.calls) == 1  # stopped: the page went past the date window
+    details = [u for u in session.calls if not u.endswith("/publicaties")]
+    # award (345679) and out-of-window (300000) notices never need a detail request
+    assert sorted(u.rsplit("/", 1)[-1] for u in details) == ["345678", "345680"]
+    assert sum(u.endswith("/publicaties") for u in session.calls) == 1
+
+
+def test_tenderned_finds_nested_fields():
+    detail = json.loads((FIX / "nl_tenderned_detail_345680.json").read_text())
+    assert nl_tenderned.find_cpvs(detail) == ["90910000"]
+    assert nl_tenderned.find_deadline(detail) == date(2027, 1, 15)
 
 
 def test_relevant_sources():

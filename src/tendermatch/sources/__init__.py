@@ -24,15 +24,7 @@ SOURCES: dict[str, tuple[str, str | None]] = {
 
 
 def _module_fetch(name: str) -> Callable[..., Iterable[Notice]]:
-    if name == "ted":
-        from . import ted as mod
-    elif name == "uk_fts":
-        from . import uk_fts as mod
-    elif name == "nl_tenderned":
-        from . import nl_tenderned as mod
-    else:
-        raise KeyError(name)
-    return mod.fetch
+    return {"ted": ted.fetch, "uk_fts": uk_fts.fetch, "nl_tenderned": nl_tenderned.fetch}[name]
 
 
 @dataclass
@@ -87,3 +79,8 @@ def fetch_all(
                 result.notices.extend(outcome)
                 log.info("Source %s: %d notices", name, len(outcome))
     return result
+
+
+# Imported eagerly (not inside worker threads) so parallel fetches never see a
+# half-initialised module.
+from . import nl_tenderned, ted, uk_fts  # noqa: E402
