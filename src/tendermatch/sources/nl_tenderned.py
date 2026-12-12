@@ -13,6 +13,7 @@ CPV filtering happens locally.
 
 from __future__ import annotations
 
+import logging
 import os
 from datetime import date, timedelta
 from typing import Any, Iterator
@@ -27,6 +28,7 @@ BASE_URL = os.environ.get(
     "https://www.tenderned.nl/papi/tenderned-rs-tns/v2/publicaties",
 )
 NOTICE_URL = "https://www.tenderned.nl/aankondigingen/overzicht/{}"
+log = logging.getLogger("tendermatch")
 PAGE_SIZE = 100
 MAX_PAGES = 20
 
@@ -99,6 +101,13 @@ def fetch(
         resp.raise_for_status()
         data = resp.json()
         items = data.get("content") if isinstance(data, dict) else data
+        if page == 0:
+            # Shape diagnostics: the feed is undocumented, so log what it returned.
+            first = items[0] if isinstance(items, list) and items else None
+            log.info("TenderNed page 0: top-level=%s items=%s first-item-keys=%s",
+                     sorted(data)[:15] if isinstance(data, dict) else type(data).__name__,
+                     len(items) if isinstance(items, list) else None,
+                     sorted(first)[:25] if isinstance(first, dict) else None)
         if not items:
             return
         oldest = None
