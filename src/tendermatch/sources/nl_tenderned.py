@@ -84,7 +84,14 @@ def find_cpvs(detail: dict[str, Any]) -> list[str]:
 
 
 def find_deadline(detail: dict[str, Any]) -> date | None:
-    for value in _walk(detail, lambda k: "sluiting" in k or k in ("deadline", "closingdate")):
+    """The tender's closing date. Prefer ``sluitingsDatum`` itself over related dates
+    such as ``sluitingsDatumMarktconsultatie`` (market consultation)."""
+    for value in _walk(detail, lambda k: k == "sluitingsdatum"):
+        d = _date(value) if isinstance(value, str) else None
+        if d:
+            return d
+    for value in _walk(detail, lambda k: ("sluiting" in k and "marktconsultatie" not in k)
+                       or k in ("deadline", "closingdate")):
         d = _date(value) if isinstance(value, str) else None
         if d:
             return d

@@ -93,6 +93,11 @@ def test_tenderned_reads_details_filters_and_stops_at_window(monkeypatch):
     assert sum(u.endswith("/publicaties") for u in session.calls) == 1
 
 
+def test_tenderned_prefers_real_closing_date():
+    detail = {"sluitingsDatumMarktconsultatie": "2026-12-20", "sluitingsDatum": "2027-02-01"}
+    assert nl_tenderned.find_deadline(detail) == date(2027, 2, 1)
+
+
 def test_tenderned_finds_nested_fields():
     detail = json.loads((FIX / "nl_tenderned_detail_345680.json").read_text())
     assert nl_tenderned.find_cpvs(detail) == ["90910000"]
