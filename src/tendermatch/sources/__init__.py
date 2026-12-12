@@ -7,13 +7,18 @@ returns nothing when the requested countries exclude it.
 from __future__ import annotations
 
 import logging
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
 from ..models import Notice
 
 log = logging.getLogger("tendermatch")
+
+# Shared pool: a source that outlives a request's time budget keeps running here
+# and fills its cache for the next search.
+_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="source")
+DEFAULT_BUDGET = 60.0  # seconds to wait for all sources
 
 # name -> (label, country it covers or None for multi-country, module path)
 SOURCES: dict[str, tuple[str, str | None]] = {
@@ -55,6 +60,7 @@ def fetch_all(
     limit: int = 250,
     names: Iterable[str] = SOURCES,
     fetchers: dict[str, Callable[..., Iterable[Notice]]] | None = None,
+    budget: float = DEFAULT_BUDGET,
 ) -> FetchResult:
     """Fetch from every relevant source in parallel. One failing source doesn't fail the rest."""
     chosen = relevant_sources(countries, names)
@@ -70,17 +76,32 @@ def fetch_all(
             log.exception("Source %s failed", name)
             return name, exc
 
-    with ThreadPoolExecutor(max_workers=max(1, len(chosen))) as pool:
-        for name, outcome in pool.map(run, chosen):
-            if isinstance(outcome, Exception):
-                result.errors[name] = f"{SOURCES[name][0]} is unavailable right now"
-            else:
-                result.counts[name] = len(outcome)
-                result.notices.extend(outcome)
-                log.info("Source %s: %d notices", name, len(outcome))
+    futures = {_POOL.submit(run, name): name for name in chosen}
+    done, pending = wait(futures, timeout=budget)
+    for fut in done:
+        name, outcome = fut.result()
+        if isinstance(outcome, Exception):
+            result.errors[name] = f"{SOURCES[name][0]} is unavailable right now"
+        else:
+            result.counts[name] = len(outcome)
+            result.notices.extend(outcome)
+            log.info("Source %s: %d notices", name, len(outcome))
+    for fut in pending:
+        name = futures[fut]
+        result.errors[name] = f"{SOURCES[name][0]} is still loading, search again in a minute"
+        log.warning("Source %s exceeded the %.0fs budget", name, budget)
     return result
 
 
 # Imported eagerly (not inside worker threads) so parallel fetches never see a
 # half-initialised module.
 from . import nl_tenderned, ted, uk_fts  # noqa: E402
+
+
+def warm(days: int = 30) -> None:
+    """Load the CPV-independent caches (UK, NL) so searches don't wait for them."""
+    for name, mod in (("uk_fts", uk_fts), ("nl_tenderned", nl_tenderned)):
+        try:
+            mod.CACHE.refresh(days)
+        except Exception:
+            log.exception("Warming %s failed", name)

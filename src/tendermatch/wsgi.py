@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 
 from .profile import Profile
 from .store import Store
@@ -40,6 +41,20 @@ def _seed() -> None:
         log.warning("Could not seed notices from %s: %s", path, exc)
 
 
+WARM_EVERY = 25 * 60  # seconds; caches expire after 30 minutes
+
+
+def _warm_loop() -> None:
+    """Keep the UK and Dutch caches warm so user searches don't wait for them."""
+    from .sources import warm
+
+    while True:
+        started = time.monotonic()
+        warm(30)
+        log.info("Warmed source caches in %.0fs", time.monotonic() - started)
+        time.sleep(WARM_EVERY)
+
+
 def _fetch_in_background() -> None:
     days = os.environ.get("TENDERMATCH_FETCH_DAYS")
     if not days:
@@ -54,7 +69,9 @@ def _fetch_in_background() -> None:
         except Exception:  # keep serving even if TED is unreachable
             log.exception("Startup fetch failed")
 
-    threading.Thread(target=run, name="ted-fetch", daemon=True).start()
+    threading.Thread(target=run, name="startup-fetch", daemon=True).start()
+    if os.environ.get("TENDERMATCH_WARM", "1") != "0":
+        threading.Thread(target=_warm_loop, name="warm-caches", daemon=True).start()
 
 
 _seed()

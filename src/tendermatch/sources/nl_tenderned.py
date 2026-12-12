@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from typing import Any, Iterator
@@ -25,6 +26,7 @@ from typing import Any, Iterator
 import requests
 
 from ..models import Notice, normalise_cpv
+from .cache import WindowCache
 from .uk_fts import wanted
 
 BASE_URL = os.environ.get(
@@ -34,8 +36,8 @@ BASE_URL = os.environ.get(
 NOTICE_URL = "https://www.tenderned.nl/aankondigingen/overzicht/{}"
 PAGE_SIZE = 100
 MAX_PAGES = 20
-MAX_DETAILS = 250  # detail requests per fetch
-DETAIL_WORKERS = 8
+MAX_DETAILS = 2000  # detail records per load (cached between loads)
+DETAIL_WORKERS = 6
 
 # Publication types that are not open calls for tender (Dutch labels).
 SKIP_TYPES = ("gegund", "vooraankondiging", "marktconsultatie", "vroegtijdige beëindiging")
@@ -159,6 +161,63 @@ def _candidates(http, since: date, timeout: float) -> list[dict[str, Any]]:
     return out
 
 
+_DETAILS: dict[str, dict[str, Any]] = {}  # publicatieId -> detail record (they don't change)
+_DETAILS_MAX = 6000
+_details_lock = threading.Lock()
+
+
+def load(days: int, session: requests.Session | None = None, timeout: float = 30.0) -> list[Notice]:
+    """All open calls for tender published in the last ``days`` days, any CPV code."""
+    http = session or requests.Session()
+    use_cache = session is None
+    candidates = _candidates(http, date.today() - timedelta(days=days), timeout)
+    if len(candidates) > MAX_DETAILS:
+        log.warning("TenderNed: %d calls for tender in window, reading the newest %d",
+                    len(candidates), MAX_DETAILS)
+        candidates = candidates[:MAX_DETAILS]
+
+    def detail(item: dict[str, Any]) -> dict[str, Any]:
+        pid = str(item.get("publicatieId"))
+        if use_cache:
+            with _details_lock:
+                if pid in _DETAILS:
+                    return _DETAILS[pid]
+        try:
+            d = _get_json(http, f"{BASE_URL}/{pid}", timeout)
+            d = d if isinstance(d, dict) else {}
+        except (requests.RequestException, ValueError):
+            return {}
+        if use_cache and d:
+            with _details_lock:
+                if len(_DETAILS) >= _DETAILS_MAX:
+                    _DETAILS.clear()
+                _DETAILS[pid] = d
+        return d
+
+    with ThreadPoolExecutor(max_workers=DETAIL_WORKERS) as pool:
+        details = list(pool.map(detail, candidates))
+
+    out: list[Notice] = []
+    no_cpv = 0
+    for item, d in zip(candidates, details):
+        n = parse_item(item, d)
+        if n is None:
+            continue
+        if not n.cpv_codes:
+            no_cpv += 1
+            continue
+        n.raw = {}  # keep the cache small
+        out.append(n)
+    log.info("TenderNed: %d calls for tender in the last %d days, %d without CPV codes, %d usable",
+             len(candidates), days, no_cpv, len(out))
+    if candidates and not any(details):
+        log.warning("TenderNed: no detail records could be read")
+    return out
+
+
+CACHE = WindowCache(load)
+
+
 def fetch(
     cpv_codes: list[str],
     days: int = 3,
@@ -169,40 +228,5 @@ def fetch(
 ) -> Iterator[Notice]:
     if countries and "NLD" not in countries:
         return
-    http = session or requests.Session()
-    candidates = _candidates(http, date.today() - timedelta(days=days), timeout)
-    if len(candidates) > MAX_DETAILS:
-        log.warning("TenderNed: %d calls for tender in window, reading the newest %d",
-                    len(candidates), MAX_DETAILS)
-        candidates = candidates[:MAX_DETAILS]
-
-    def detail(item: dict[str, Any]) -> dict[str, Any]:
-        pid = item.get("publicatieId")
-        try:
-            d = _get_json(http, f"{BASE_URL}/{pid}", timeout)
-            return d if isinstance(d, dict) else {}
-        except (requests.RequestException, ValueError):
-            return {}
-
-    with ThreadPoolExecutor(max_workers=DETAIL_WORKERS) as pool:
-        details = list(pool.map(detail, candidates))
-
-    kept = no_cpv = 0
-    for item, d in zip(candidates, details):
-        n = parse_item(item, d)
-        if n is None:
-            continue
-        if not n.cpv_codes:
-            no_cpv += 1
-            continue
-        if wanted(n, cpv_codes):
-            kept += 1
-            yield n
-            if kept >= limit:
-                break
-    log.info("TenderNed: %d calls for tender in window, %d without CPV codes, %d kept",
-             len(candidates), no_cpv, kept)
-    if candidates and details and not any(details):
-        log.warning("TenderNed: no detail records could be read")
-    elif details and details[0]:
-        log.info("TenderNed detail keys: %s", sorted(details[0])[:30])
+    notices = load(days, session, timeout) if session is not None else CACHE.get(days)
+    yield from [n for n in notices if wanted(n, cpv_codes)][:limit]

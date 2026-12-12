@@ -8,6 +8,7 @@ services:
     plan: free
     region: frankfurt
     buildCommand: pip install ".[server]"
+    # One worker: search jobs and source caches live in process memory.
     startCommand: gunicorn tendermatch.wsgi:app --bind 0.0.0.0:$PORT --workers 1 --threads 4
     healthCheckPath: /healthz
     envVars:

@@ -113,3 +113,32 @@ def test_wsgi_seeds_from_env(tmp_path, monkeypatch):
     wsgi = importlib.import_module("tendermatch.wsgi")
     assert wsgi.store.count() == 5
     assert wsgi.app.test_client().get("/healthz").get_json() == {"ok": True, "notices": 5}
+
+
+def test_slow_search_returns_job_then_result(store, monkeypatch):
+    import threading
+
+    from tendermatch import web
+
+    monkeypatch.setattr(web, "QUICK_WAIT", 0.05)
+    release = threading.Event()
+    calls = []
+
+    def slow_fetch(cpv_codes, days, countries, limit):
+        calls.append(1)
+        release.wait(5)
+        return jsonfile.load(SAMPLE)
+
+    c = create_app(Profile.load("health-tech-ai"), store, fetcher=slow_fetch).test_client()
+    body = {"cpv_codes": ["48180000"], "countries": ["NLD"]}
+    first = c.post("/api/search", json=body)
+    assert first.status_code == 202 and first.get_json()["status"] == "running"
+    jid = first.get_json()["job"]
+    # the same search while running joins the same job
+    assert c.post("/api/search", json=body).get_json()["job"] == jid
+    release.set()
+    done = c.get(f"/api/search/{jid}")
+    assert done.status_code == 200 and done.get_json()["status"] == "done"
+    assert [m["notice"]["id"] for m in done.get_json()["matches"]][0] == "example:1"
+    assert len(calls) == 1
+    assert c.get("/api/search/unknown").status_code == 404

@@ -13,6 +13,11 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 
 from flask import Flask, abort, jsonify, render_template, request
 
@@ -25,6 +30,47 @@ from .sources import SOURCES
 from .store import Store
 
 log = logging.getLogger("tendermatch")
+
+QUICK_WAIT = 4.0  # seconds a POST waits before answering "still running"
+JOB_TTL = 15 * 60
+
+
+class SearchJobs:
+    """Runs searches off the request thread so no request is held open for long.
+
+    Identical searches in flight share one job.
+    """
+
+    def __init__(self, run):
+        self.run = run
+        self.pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="search")
+        self.lock = threading.Lock()
+        self.jobs: dict[str, dict] = {}
+        self.by_request: dict[SearchRequest, str] = {}
+
+    def _prune(self) -> None:
+        cutoff = time.monotonic() - JOB_TTL
+        for jid in [j for j, job in self.jobs.items() if job["created"] < cutoff]:
+            job = self.jobs.pop(jid)
+            if self.by_request.get(job["request"]) == jid:
+                del self.by_request[job["request"]]
+
+    def start(self, req: SearchRequest) -> str:
+        with self.lock:
+            self._prune()
+            jid = self.by_request.get(req)
+            job = self.jobs.get(jid) if jid else None
+            if job and not job["future"].done():
+                return jid
+            jid = uuid.uuid4().hex
+            self.jobs[jid] = {"created": time.monotonic(), "request": req,
+                              "future": self.pool.submit(self.run, req)}
+            self.by_request[req] = jid
+            return jid
+
+    def get(self, jid: str):
+        with self.lock:
+            return self.jobs.get(jid)
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -75,28 +121,48 @@ def create_app(profile: Profile | None = None, store: Store | None = None,
             },
         })
 
-    @app.post("/api/search")
-    def api_search():
-        try:
-            req = SearchRequest.parse(request.get_json(silent=True))
-        except SearchError as exc:
-            return jsonify({"error": str(exc)}), 400
+    def run_search(req: SearchRequest) -> tuple[dict, int]:
         try:
             matches, result, cached = service.search(req)
         except SourcesUnavailable:
-            return jsonify({"error": "Couldn't reach the tender databases right now. "
-                                     "Please try again in a minute."}), 502
+            return {"error": "Couldn't reach the tender databases right now. "
+                             "Please try again in a minute."}, 502
         except Exception:
             log.exception("Search failed")
-            return jsonify({"error": "Search failed. Please try again in a minute."}), 502
-        return jsonify({
+            return {"error": "Search failed. Please try again in a minute."}, 502
+        return {
+            "status": "done",
             "matches": [m.to_dict() for m in matches[:100]],
             "total_matches": len(matches),
             "fetched": len(result.notices),
             "sources": {k: {"label": SOURCES.get(k, (k,))[0], "count": v} for k, v in result.counts.items()},
             "source_errors": list(result.errors.values()),
             "cached": cached,
-        })
+        }, 200
+
+    jobs = SearchJobs(run_search)
+
+    def job_response(jid: str, wait: float):
+        job = jobs.get(jid)
+        if job is None:
+            return jsonify({"error": "This search expired. Please search again."}), 404
+        try:
+            body, status = job["future"].result(timeout=wait)
+        except FutureTimeout:
+            return jsonify({"status": "running", "job": jid}), 202
+        return jsonify(body), status
+
+    @app.post("/api/search")
+    def api_search():
+        try:
+            req = SearchRequest.parse(request.get_json(silent=True))
+        except SearchError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return job_response(jobs.start(req), QUICK_WAIT)
+
+    @app.get("/api/search/<jid>")
+    def api_search_status(jid: str):
+        return job_response(jid, 2.0)
 
     @app.get("/api/matches")
     def api_matches():

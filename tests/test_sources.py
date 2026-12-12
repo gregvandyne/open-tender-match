@@ -150,3 +150,49 @@ def test_search_reports_partial_failure(tmp_path):
     assert data["source_errors"] == ["Find a Tender (UK) is unavailable right now"]
     assert set(data["sources"]) == {"ted", "nl_tenderned"}
     assert c.post("/api/search", json={"cpv_codes": ["48180000"]}).get_json()["cached"] is False
+
+
+def test_window_cache_reuses_wider_window_and_loads_once():
+    import threading
+    from datetime import timedelta
+
+    from tendermatch.models import Notice
+    from tendermatch.sources.cache import WindowCache
+
+    today = date.today()
+    loads = []
+
+    def loader(days):
+        loads.append(days)
+        return [Notice(id="a", source="x", title="new", published=today),
+                Notice(id="b", source="x", title="old", published=today - timedelta(days=20))]
+
+    cache = WindowCache(loader)
+    threads = [threading.Thread(target=cache.get, args=(30,)) for _ in range(5)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert loads == [30]
+    assert [n.id for n in cache.get(7)] == ["a"]  # filtered from the 30-day load
+    assert loads == [30]
+
+
+def test_fetch_all_budget_reports_slow_source():
+    import threading
+
+    from tendermatch.models import Notice
+
+    gate = threading.Event()
+
+    def slow(*a, **k):
+        gate.wait(5)
+        return []
+
+    result = fetch_all(["48180000"], countries=["NLD"], budget=0.2, fetchers={
+        "ted": lambda *a, **k: [Notice(id="t:1", source="ted", title="t")],
+        "nl_tenderned": slow,
+    })
+    gate.set()
+    assert result.counts == {"ted": 1}
+    assert "still loading" in result.errors["nl_tenderned"]

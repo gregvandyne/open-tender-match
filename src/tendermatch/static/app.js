@@ -324,15 +324,25 @@
           certifications: state.certifications, days: state.days,
         }),
       });
-      const data = await resp.json();
+      let data = await resp.json();
       if (!resp.ok) throw new Error(data.error || "Search failed.");
+      const started = Date.now();
+      while (data.status === "running") {
+        if (Date.now() - started > 150000) throw new Error("This search is taking too long. Please try again.");
+        btn.textContent = `Searching… ${Math.round((Date.now() - started) / 1000) + 4}s`;
+        await new Promise((r) => setTimeout(r, 1500));
+        const poll = await fetch(`/api/search/${encodeURIComponent(data.job)}`);
+        data = await poll.json();
+        if (!poll.ok) throw new Error(data.error || "Search failed.");
+      }
       results = data;
       filter = "all";
       renderResults();
       if (data.source_errors && data.source_errors.length) showError(`${data.source_errors.join(". ")}. Showing the rest.`);
     } catch (err) {
       $("results").replaceChildren();
-      showError(err.message || "Search failed.");
+      const offline = err instanceof TypeError;  // fetch() network failure
+      showError(offline ? "Connection lost. Check your network and try again." : (err.message || "Search failed."));
     } finally {
       btn.disabled = false;
       btn.textContent = "Search";
