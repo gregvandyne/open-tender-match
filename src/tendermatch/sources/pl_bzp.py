@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from datetime import date, timedelta
 from typing import Any, Iterator
 
@@ -26,6 +27,7 @@ NOTICE_URL = "https://ezamowienia.gov.pl/mo-client-board/bzp/notice-details/id/{
 SEARCH_URL = "https://ezamowienia.gov.pl/mo-client-board/bzp/list"
 PAGE_SIZE = 500
 MAX_PAGES_PER_DAY = 6
+PAUSE = 0.5  # seconds between requests: the board refuses bursts with 403
 log = logging.getLogger("tendermatch")
 _CPV = re.compile(r"\b(\d{8})(?:-\d)?\b")
 
@@ -82,7 +84,10 @@ def load(days: int, session: requests.Session | None = None, timeout: float = 45
     found: dict[str, Notice] = {}
     seen = 0
     today = date.today()
+    stopped = None
     for back in range(days + 1):
+        if stopped:
+            break
         day = today - timedelta(days=back)
         for page in range(1, MAX_PAGES_PER_DAY + 1):
             resp = http.get(BASE_URL, params={
@@ -93,7 +98,13 @@ def load(days: int, session: requests.Session | None = None, timeout: float = 45
                 "PageSize": PAGE_SIZE,
                 "PageNumber": page,
             }, timeout=timeout)
+            if resp.status_code in (403, 429) and found:
+                # Rate limited part way: keep the newer days we already have.
+                stopped = day
+                break
             resp.raise_for_status()
+            if PAUSE and session is None:
+                time.sleep(PAUSE)
             items = _items(resp.json())
             seen += len(items)
             before = len(found)
@@ -105,6 +116,8 @@ def load(days: int, session: requests.Session | None = None, timeout: float = 45
                 ocds.describe_unparsed("BZP (PL)", items)
             if len(items) < PAGE_SIZE or (page > 1 and len(found) == before):
                 break  # last page, or the API ignores paging
+    if stopped:
+        log.warning("BZP (PL): the board refused more requests; notices before %s are missing", stopped)
     log.info("BZP (PL): %d contract notices from %d items in the last %d days", len(found), seen, days)
     return list(found.values())
 

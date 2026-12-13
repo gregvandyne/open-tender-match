@@ -106,8 +106,9 @@ def test_tenderned_finds_nested_fields():
 
 def test_relevant_sources():
     uk = ["uk_fts", "uk_cf", "uk_pcs", "uk_s2w"]
-    assert relevant_sources(None) == ["ted", *uk, "nl_tenderned", "es_placsp", "pl_bzp"]
-    assert relevant_sources(["DEU"]) == ["ted"]
+    assert relevant_sources(None) == ["ted", *uk, "nl_tenderned", "de_bkms", "es_placsp", "pl_bzp"]
+    assert relevant_sources(["DEU"]) == ["ted", "de_bkms"]
+    assert relevant_sources(["FRA"]) == ["ted"]
     assert relevant_sources(["GBR"]) == uk
     assert relevant_sources(["NLD", "GBR"]) == ["ted", *uk, "nl_tenderned"]
     assert relevant_sources(["ESP", "POL"]) == ["ted", "es_placsp", "pl_bzp"]
