@@ -242,3 +242,54 @@ button.secondary { background: transparent; border-color: var(--line); color: va
   .panel { padding: 16px; }
   .actions button.secondary { padding: 12px 14px; }
 }
+
+/* ---------- coverage map ---------- */
+.map-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 18px 18px 14px; margin: 16px 0;
+}
+.map-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; }
+.map-head h2 { font-size: 17px; font-weight: 600; margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.legend .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.legend .dot.nat { background: var(--accent); }
+.legend .dot.ted { background: var(--map-ted); }
+.legend .dot.off { background: var(--map-off); }
+.legend .dot.dim { opacity: .35; }
+.legend li[hidden] { display: none; }
+:root { --map-ted: #9fb3e6; --map-off: #dedfdb; }
+@media (prefers-color-scheme: dark) { :root { --map-ted: #3d4f7c; --map-off: #2a2d31; } }
+
+.map-wrap { margin: 12px -6px 0; }
+#map { display: block; width: 100%; height: auto; max-height: 72vh; touch-action: manipulation; }
+#map .c circle { transition: fill .15s, opacity .15s; }
+#map .c.off circle { fill: var(--map-off); }
+#map .c.ted circle { fill: var(--map-ted); }
+#map .c.nat circle { fill: var(--accent); }
+#map .c.dim circle { opacity: .35; }
+#map .c.sel circle { fill: var(--text); opacity: 1; }
+#map .c[role="button"] { cursor: pointer; outline: none; }
+#map .c[role="button"] circle { stroke: transparent; stroke-width: 7px; pointer-events: all; }  /* fill the gaps between dots for taps */
+#map .c[role="button"]:hover circle,
+#map .c[role="button"]:focus-visible circle { fill: var(--text); opacity: .8; }
+#map circle.hit { fill: transparent !important; }
+#map text.count {
+  font: 700 32px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--text);
+  text-anchor: middle; dominant-baseline: central; pointer-events: none;
+  paint-order: stroke; stroke: var(--surface); stroke-width: 10px; stroke-linejoin: round;
+}
+
+.country-panel { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 12px; }
+.cp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.cp-head strong { font-size: 17px; }
+.cp-head .muted { color: var(--muted); font-size: 14px; }
+.cp-head .link { margin-left: auto; background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; }
+.portals { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.portals li { display: grid; gap: 2px; }
+.portals a { color: var(--text); font-weight: 600; text-decoration: none; }
+.portals a:hover { text-decoration: underline; }
+.portals .scope { color: var(--muted); font-size: 14px; }
+.portals .status { font-size: 13px; color: var(--muted); }
+.portals .status.ok { color: var(--go); }
+.portals .status.failed { color: var(--nogo); }

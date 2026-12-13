@@ -1,0 +1,17 @@
+{
+  "releases": [
+    {
+      "ocid": "ocds-r6ebe6-0000812345",
+      "id": "DEC812345",
+      "date": "2026-12-08T10:00:00Z",
+      "tag": ["tender"],
+      "parties": [{"name": "NHS Lothian", "roles": ["buyer"]}],
+      "tender": {
+        "title": "Remote monitoring platform",
+        "status": "active",
+        "items": [{"classification": {"scheme": "CPV", "id": "48814000"}}],
+        "tenderPeriod": {"endDate": "2027-02-01T12:00:00Z"}
+      }
+    }
+  ]
+}

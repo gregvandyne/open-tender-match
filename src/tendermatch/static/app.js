@@ -11,6 +11,9 @@
   let state = { cpv_codes: [], countries: [], keywords: [], certifications: [], days: 14 };
   let results = null;
   let filter = "all";
+  let mapCountry = null;  // results filtered to one country from the map
+  let dots = null;  // dot-matrix map of Europe
+  let coverage = null;  // /api/coverage
   let activeSaved = null;
   let suggestIndex = -1;
 
@@ -168,6 +171,7 @@
   function changed() {
     persist();
     renderForm();
+    renderMap();
   }
 
   // ---------- CPV autocomplete ----------
@@ -272,7 +276,7 @@
       n.country ? el("span", { text: meta.countries[n.country] || n.country }) : null,
       left !== null ? el("span", { class: "due" + (left <= 7 ? " soon" : ""), text: left <= 0 ? "Due today" : `${left} days left` }) : null,
       money(n.value_eur) ? el("span", { text: money(n.value_eur) }) : null,
-      meta.sources[n.source] ? el("span", { text: meta.sources[n.source] }) : null));
+      meta.sources[n.source] ? el("span", { text: meta.sources[n.source].label }) : null));
 
     const bar = el("div", { class: "bar" }, el("span"));
     bar.firstChild.style.width = `${Math.round(m.score * 100)}%`;
@@ -286,13 +290,14 @@
     results.matches.forEach((m) => { if (m.verdict in counts) counts[m.verdict] += 1; });
     $("results-head").hidden = false;
     $("results-count").textContent =
-      `${results.total_matches} of ${results.fetched} tenders`;
+      `${results.total_matches} of ${results.fetched} tenders` + (mapCountry ? ` · ${meta.countries[mapCountry] || mapCountry}` : "");
     $("filter-tabs").replaceChildren(...[["all", "All"], ["go", "Go"], ["review", "Review"]].map(([k, label]) =>
       el("button", {
         type: "button", role: "tab", "aria-selected": String(filter === k), text: `${label} ${counts[k]}`,
         onclick: () => { filter = k; renderResults(); },
       })));
-    const shown = results.matches.filter((m) => filter === "all" || m.verdict === filter);
+    const shown = results.matches.filter((m) => (filter === "all" || m.verdict === filter)
+      && (!mapCountry || m.notice.country === mapCountry));
     if (!shown.length) {
       box.replaceChildren(el("p", { class: "empty", text: results.matches.length
         ? "Nothing in this tab." : "No open tenders match yet. Try more CPV codes, more countries or a longer period." }));
@@ -338,6 +343,8 @@
       results = data;
       filter = "all";
       renderResults();
+      renderMap();
+      loadCoverage();
       if (data.source_errors && data.source_errors.length) showError(`${data.source_errors.join(". ")}. Showing the rest.`);
     } catch (err) {
       $("results").replaceChildren();
@@ -378,6 +385,126 @@
     }
   }
 
+
+  // ---------- coverage map ----------
+  const SVG = "http://www.w3.org/2000/svg";
+  function svg(tag, attrs = {}) {
+    const node = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  }
+
+  function sourcesFor(cc) { return (coverage && coverage.countries[cc]) || []; }
+
+  function matchCounts() {
+    const counts = {};
+    (results ? results.matches : []).forEach((m) => { counts[m.notice.country] = (counts[m.notice.country] || 0) + 1; });
+    return counts;
+  }
+
+  function countryClass(cc) {
+    const names = sourcesFor(cc);
+    let cls = !names.length ? "off" : names.some((n) => n !== "ted") ? "nat" : "ted";
+    if (names.length && state.countries.length && !state.countries.includes(cc)) cls += " dim";
+    if (cc === mapCountry) cls += " sel";
+    return cls;
+  }
+
+  function renderMap() {
+    if (!dots || !coverage) return;
+    const map = $("map");
+    const S = 10;  // svg units per grid cell
+    map.setAttribute("viewBox", `0 0 ${dots.cols * S} ${dots.rows * S}`);
+    const counts = matchCounts();
+    const groups = [];
+    const labels = [];
+    for (const [cc, flat] of Object.entries(dots.dots)) {
+      const covered = sourcesFor(cc).length > 0;
+      const g = svg("g", { class: `c ${countryClass(cc)}` });
+      let sx = 0, sy = 0;
+      for (let i = 0; i < flat.length; i += 2) {
+        const x = flat[i] * S + S / 2, y = flat[i + 1] * S + S / 2;
+        sx += x; sy += y;
+        g.append(svg("circle", { cx: x, cy: y, r: 3.4 }));
+      }
+      const n = flat.length / 2;
+      const cx = sx / n, cy = sy / n;
+      if (covered) {
+        if (n < 4) g.append(svg("circle", { class: "hit", cx, cy, r: 14 }));  // easier to tap tiny states
+        const name = meta.countries[cc] || cc;
+        g.setAttribute("tabindex", "0");
+        g.setAttribute("role", "button");
+        g.setAttribute("aria-label", `${name}: ${counts[cc] || 0} matches`);
+        g.setAttribute("aria-pressed", String(cc === mapCountry));
+        const pick = () => selectCountry(cc === mapCountry ? null : cc);
+        g.addEventListener("click", pick);
+        g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+        const title = svg("title"); title.textContent = name; g.append(title);
+      }
+      groups.push(g);
+      if (counts[cc]) {
+        const t = svg("text", { x: cx, y: cy, class: "count" });
+        t.textContent = String(counts[cc]);
+        labels.push(t);
+      }
+    }
+    map.replaceChildren(...groups, ...labels);
+    $("legend-dim").hidden = !state.countries.length;
+    $("map-card").hidden = false;
+    renderCountryPanel();
+  }
+
+  function selectCountry(cc) {
+    mapCountry = cc;
+    renderMap();
+    renderResults();
+  }
+
+  function sourceLine(name) {
+    const info = meta.sources[name] || { label: name, scope: "" };
+    const st = (coverage && coverage.sources[name]) || {};
+    let status = "";
+    if (st.state === "live") status = "Searched live";
+    else if (st.state === "ok") status = `${st.notices.toLocaleString()} open tenders loaded`;
+    else if (st.state === "loading") status = "Loading…";
+    else if (st.state === "failed") status = "Unavailable right now";
+    return el("li", {},
+      el("a", { href: info.site, target: "_blank", rel: "noopener noreferrer", text: info.label }),
+      el("span", { class: "scope", text: info.scope }),
+      el("span", { class: `status ${st.state || ""}`, text: status }));
+  }
+
+  function renderCountryPanel() {
+    const panel = $("country-panel");
+    if (!mapCountry) { panel.hidden = true; return; }
+    const names = sourcesFor(mapCountry);
+    const count = matchCounts()[mapCountry] || 0;
+    const outside = state.countries.length && !state.countries.includes(mapCountry);
+    panel.replaceChildren(...[
+      el("div", { class: "cp-head" },
+        el("strong", { text: meta.countries[mapCountry] || mapCountry }),
+        el("span", { class: "muted", text: results ? `${count} match${count === 1 ? "" : "es"}` : "" }),
+        el("button", { type: "button", class: "link", text: "Show all countries", onclick: () => selectCountry(null) })),
+      outside ? el("p", { class: "hint", text: "Not in this search. Add it under Countries to include it." }) : null,
+      el("ul", { class: "portals" }, names.map(sourceLine)),
+    ].filter(Boolean));
+    panel.hidden = false;
+  }
+
+  async function loadCoverage() {
+    try {
+      coverage = await (await fetch("/api/coverage")).json();
+      renderMap();
+    } catch { /* the map is optional */ }
+  }
+
+  async function initMap() {
+    try {
+      dots = await (await fetch("/static/europe-dots.json")).json();
+    } catch { return; }
+    await loadCoverage();
+  }
+
   // ---------- start ----------
   async function init() {
     meta = await (await fetch("/api/meta")).json();
@@ -406,6 +533,7 @@
     $("save-btn").addEventListener("click", saveSearch);
     $("share-btn").addEventListener("click", shareSearch);
 
+    initMap();
     if (state.cpv_codes.length) runSearch();
   }
 
