@@ -201,6 +201,7 @@ def test_germany_reads_eforms_day_export():
 
     found = de_bkms.load(2, session=FakeSession(route))
     assert calls[0]["format"] == "eforms.zip"
+    assert calls[0]["pubDay"] == (date.today() - timedelta(days=1)).isoformat()  # never today
     assert len(found) == 1
     n = found[0]
     assert n.title == "Telemedizin-Plattform für die Notaufnahme"
@@ -212,8 +213,9 @@ def test_germany_reads_eforms_day_export():
 
 
 def test_germany_skips_days_not_published_yet():
-    s = FakeSession(lambda url, params: FakeResp(status_code=404))
-    assert de_bkms.load_day(date.today(), session=s) is None
+    for status in (400, 404):  # the live API answers 400 for a day it hasn't exported
+        s = FakeSession(lambda url, params, status=status: FakeResp(status_code=status))
+        assert de_bkms.load_day(date.today(), session=s) is None
 
 
 def test_placsp_refresh_reads_only_new_pages():

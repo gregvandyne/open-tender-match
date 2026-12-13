@@ -129,8 +129,8 @@ def load_day(day: date, session: requests.Session | None = None, timeout: float 
     """Notices published on ``day``, or None if that day's export isn't out yet."""
     http = session or requests.Session()
     resp = http.get(BASE_URL, params={"pubDay": day.isoformat(), "format": "eforms.zip"}, timeout=timeout)
-    if resp.status_code in (204, 404):
-        return None
+    if resp.status_code in (204, 400, 404):
+        return None  # 400: the API refuses days it hasn't exported yet (e.g. today)
     resp.raise_for_status()
     out: list[Notice] = []
     files = 0
@@ -152,7 +152,8 @@ def load_day(day: date, session: requests.Session | None = None, timeout: float 
 
 def load(days: int, session: requests.Session | None = None, timeout: float = 60.0) -> list[Notice]:
     today = date.today()
-    wanted = [today - timedelta(days=i) for i in range(days + 1)]
+    # Today's export only exists after the day ends, so start from yesterday.
+    wanted = [today - timedelta(days=i) for i in range(1, days + 1)]
     fetched = 0
     for day in wanted:
         with _days_lock:
