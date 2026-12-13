@@ -1,0 +1,19 @@
+{
+  "notices": [
+    {
+      "publication-number": "712345-2026",
+      "notice-title": {"eng": "Medical imaging AI software", "fra": "Logiciel d'IA pour l'imagerie médicale"},
+      "description-lot": {"eng": ["Artificial intelligence software for radiology triage. Must be CE marked and DICOM compatible."]},
+      "buyer-name": {"fra": ["Centre Hospitalier Exemple"]},
+      "buyer-country": ["FRA"],
+      "classification-cpv": ["48180000", "48180000", "72212180"],
+      "publication-date": "2026-12-08+01:00",
+      "deadline-receipt-tender-date-lot": ["2027-01-28+01:00"],
+      "notice-type": "cn-standard",
+      "estimated-value-cur-lot": ["EUR"],
+      "estimated-value-lot": ["1200000"],
+      "links": {"html": {"ENG": "https://ted.europa.eu/en/notice/-/detail/712345-2026"}}
+    }
+  ],
+  "totalNoticeCount": 1
+}

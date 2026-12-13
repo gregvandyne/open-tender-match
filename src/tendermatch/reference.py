@@ -1,0 +1,77 @@
+"""Reference data for the UI: common CPV codes and the countries TED covers.
+
+The CPV list is a curated subset relevant to health tech and IT. Any valid
+8-digit CPV code can be searched; codes not listed here simply show without
+a label. Full list: https://simap.ted.europa.eu/cpv
+"""
+
+from __future__ import annotations
+
+CPV_LABELS: dict[str, str] = {
+    "30200000": "Computer equipment and supplies",
+    "30210000": "Data-processing machines (hardware)",
+    "32000000": "Radio, television, communication, telecommunication and related equipment",
+    "33100000": "Medical equipments",
+    "33110000": "Imaging equipment for medical, dental and veterinary use",
+    "33111000": "X-ray devices",
+    "33115000": "Tomography devices",
+    "33120000": "Recording systems and exploration devices",
+    "33124000": "Diagnostics and radiodiagnostic devices and supplies",
+    "33140000": "Medical consumables",
+    "33190000": "Miscellaneous medical devices and products",
+    "33195000": "Patient-monitoring system",
+    "33600000": "Pharmaceutical products",
+    "48000000": "Software package and information systems",
+    "48100000": "Industry specific software package",
+    "48180000": "Medical software package",
+    "48200000": "Networking, Internet and intranet software package",
+    "48300000": "Document creation, drawing, imaging, scheduling and productivity software package",
+    "48400000": "Business transaction and personal business software package",
+    "48600000": "Database and operating software package",
+    "48610000": "Database systems",
+    "48700000": "Software package utilities",
+    "48800000": "Information systems and servers",
+    "48810000": "Information systems",
+    "48814000": "Medical information systems",
+    "48814100": "Nursing information system",
+    "48814200": "Patient-administration system",
+    "48814300": "Operating theatre management system",
+    "48814400": "Clinical information system",
+    "48814500": "Casemix system",
+    "48900000": "Miscellaneous software package and computer systems",
+    "64200000": "Telecommunications services",
+    "72000000": "IT services: consulting, software development, Internet and support",
+    "72200000": "Software programming and consultancy services",
+    "72210000": "Programming services of packaged software products",
+    "72212000": "Programming services of application software",
+    "72212180": "Medical software development services",
+    "72230000": "Custom software development services",
+    "72250000": "System and support services",
+    "72260000": "Software-related services",
+    "72300000": "Data services",
+    "72310000": "Data-processing services",
+    "72320000": "Database services",
+    "72400000": "Internet services",
+    "72500000": "Computer-related services",
+    "72600000": "Computer support and consultancy services",
+    "72700000": "Computer network services",
+    "72800000": "Computer audit and testing services",
+    "73000000": "Research and development services and related consultancy services",
+    "79400000": "Business and management consultancy and related services",
+    "80500000": "Training services",
+    "85000000": "Health and social work services",
+    "85100000": "Health services",
+    "85110000": "Hospital and related services",
+    "85140000": "Miscellaneous health services",
+}
+
+COUNTRIES: dict[str, str] = {
+    "AUT": "Austria", "BEL": "Belgium", "BGR": "Bulgaria", "HRV": "Croatia",
+    "CYP": "Cyprus", "CZE": "Czechia", "DNK": "Denmark", "EST": "Estonia",
+    "FIN": "Finland", "FRA": "France", "DEU": "Germany", "GRC": "Greece",
+    "HUN": "Hungary", "ISL": "Iceland", "IRL": "Ireland", "ITA": "Italy",
+    "LVA": "Latvia", "LIE": "Liechtenstein", "LTU": "Lithuania", "LUX": "Luxembourg",
+    "MLT": "Malta", "NLD": "Netherlands", "NOR": "Norway", "POL": "Poland",
+    "PRT": "Portugal", "ROU": "Romania", "SVK": "Slovakia", "SVN": "Slovenia",
+    "ESP": "Spain", "SWE": "Sweden", "CHE": "Switzerland", "GBR": "United Kingdom",
+}

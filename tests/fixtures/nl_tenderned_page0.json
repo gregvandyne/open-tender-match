@@ -1,0 +1,19 @@
+{
+  "content": [
+    {"publicatieId": "345678", "publicatieDatum": "2026-12-10", "kenmerk": 111,
+     "typePublicatie": {"code": "AAO", "omschrijving": "Aankondiging van een opdracht"},
+     "aanbestedingNaam": "Zorg op afstand platform", "opdrachtgeverNaam": "Voorbeeld Ziekenhuis",
+     "opdrachtBeschrijving": "Platform voor zorg op afstand en telemonitoring. NEN 7510 en ISO 27001 vereist.",
+     "europees": true, "digitaal": true},
+    {"publicatieId": "345679", "publicatieDatum": "2026-12-10",
+     "typePublicatie": {"code": "AGO", "omschrijving": "Aankondiging gegunde opdracht"},
+     "aanbestedingNaam": "EPD (gegund)", "opdrachtgeverNaam": "Voorbeeld UMC"},
+    {"publicatieId": "345680", "publicatieDatum": "2026-12-09",
+     "typePublicatie": {"code": "AAO", "omschrijving": "Aankondiging van een opdracht"},
+     "aanbestedingNaam": "Schoonmaakdiensten", "opdrachtgeverNaam": "Gemeente Voorbeeld"},
+    {"publicatieId": "300000", "publicatieDatum": "2026-10-01",
+     "typePublicatie": {"code": "AAO", "omschrijving": "Aankondiging van een opdracht"},
+     "aanbestedingNaam": "Oud"}
+  ],
+  "first": true, "last": false, "number": 0, "size": 100, "totalElements": 4, "totalPages": 1
+}

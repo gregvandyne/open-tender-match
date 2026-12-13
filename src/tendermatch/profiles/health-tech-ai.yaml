@@ -1,0 +1,67 @@
+# Example profile for a vendor of AI / digital health software sold to hospitals.
+# Copy this file, edit it to describe your company, and pass it with --profile.
+
+name: Health tech AI software vendor
+description: >
+  We sell AI-powered clinical software to hospitals and health systems:
+  clinical decision support, remote patient monitoring, clinical workflow
+  automation, medical imaging AI and EHR-integrated analytics, delivered as
+  SaaS and integrated via HL7 FHIR.
+
+# ISO 3166-1 alpha-3 codes (as used by TED). Leave empty for all countries.
+countries: [NLD, BEL, DEU, AUT, CHE, FRA, DNK, SWE, NOR, FIN, IRL, ESP, ITA, GBR]
+
+# CPV codes you want to see. Matching is hierarchical: a notice coded
+# 48180000 (medical software packages) also partly matches 48000000.
+cpv_codes:
+  - 48180000  # Medical software package
+  - 48814000  # Medical information systems
+  - 48814400  # Clinical information system
+  - 48814200  # Patient-administration system
+  - 48610000  # Database systems
+  - 72000000  # IT services
+  - 72212180  # Medical software development services
+  - 72260000  # Software-related services
+  - 72300000  # Data services
+  - 85100000  # Health services
+  - 33190000  # Miscellaneous medical devices and products
+  - 33120000  # Recording systems and exploration devices
+  - 33195000  # Patient-monitoring system
+
+# Multilingual on purpose: notices are published in the buyer's language.
+keywords:
+  - artificial intelligence
+  - machine learning
+  - clinical decision support
+  - remote patient monitoring
+  - telemonitoring
+  - telehealth
+  - digital health
+  - FHIR
+  - künstliche intelligenz
+  - telemedizin
+  - intelligence artificielle
+  - télésurveillance
+  - kunstmatige intelligentie
+  - zorg op afstand
+  - inteligencia artificial
+  - intelligenza artificiale
+
+exclude_keywords:
+  - catering
+  - cleaning services
+  - construction works
+  - furniture
+
+# Requirement ids from tendermatch/requirements.py that you can evidence today.
+# Anything a tender asks for that is not listed here is reported as a gap.
+capabilities_held:
+  - ce_mark
+  - mdr
+  - iso_13485
+  - iso_27001
+  - gdpr
+  - hl7_fhir
+
+min_score: 0.25
+go_score: 0.55
