@@ -105,10 +105,12 @@ def test_tenderned_finds_nested_fields():
 
 
 def test_relevant_sources():
-    assert relevant_sources(None) == ["ted", "uk_fts", "nl_tenderned"]
+    uk = ["uk_fts", "uk_cf", "uk_pcs", "uk_s2w"]
+    assert relevant_sources(None) == ["ted", *uk, "nl_tenderned", "es_placsp", "pl_bzp"]
     assert relevant_sources(["DEU"]) == ["ted"]
-    assert relevant_sources(["GBR"]) == ["uk_fts"]
-    assert relevant_sources(["NLD", "GBR"]) == ["ted", "uk_fts", "nl_tenderned"]
+    assert relevant_sources(["GBR"]) == uk
+    assert relevant_sources(["NLD", "GBR"]) == ["ted", *uk, "nl_tenderned"]
+    assert relevant_sources(["ESP", "POL"]) == ["ted", "es_placsp", "pl_bzp"]
 
 
 def test_fetch_all_tolerates_one_failing_source():
@@ -125,7 +127,7 @@ def test_fetch_all_tolerates_one_failing_source():
     def broken(*a, **k):
         raise ConnectionError("down")
 
-    result = fetch_all(["48180000"], countries=["NLD", "GBR"],
+    result = fetch_all(["48180000"], countries=["NLD", "GBR"], names=["ted", "uk_fts", "nl_tenderned"],
                        fetchers={"ted": ok("ted"), "uk_fts": broken, "nl_tenderned": ok("nl_tenderned")})
     assert isinstance(result, FetchResult)
     assert result.counts == {"ted": 1, "nl_tenderned": 1}
@@ -139,7 +141,8 @@ def test_search_reports_partial_failure(tmp_path):
     from tendermatch.web import create_app
 
     def fetcher(cpv_codes, days, countries, limit):
-        return fetch_all(cpv_codes, days=days, countries=countries, limit=limit, fetchers={
+        return fetch_all(cpv_codes, days=days, countries=countries, limit=limit,
+                         names=["ted", "uk_fts", "nl_tenderned"], fetchers={
             "ted": lambda *a, **k: [],
             "uk_fts": lambda *a, **k: (_ for _ in ()).throw(ConnectionError()),
             "nl_tenderned": lambda *a, **k: [],

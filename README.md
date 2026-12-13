@@ -109,15 +109,39 @@ URL can see your profile's matches.
 | Source | Covers | Notes |
 |---|---|---|
 | `ted` | EU/EEA tenders above the EU thresholds | TED Search API v3, filtered by CPV and country server-side |
-| `uk_fts` | UK tenders (Find a Tender Service) | OCDS API; CPV filtering happens locally |
-| `nl_tenderned` | Dutch tenders, including many below the EU thresholds | TenderNed's public JSON feed (undocumented; override the URL with `TENDERMATCH_TENDERNED_URL`) |
+| `uk_fts` | UK tenders above the thresholds (Find a Tender) | OCDS API |
+| `uk_cf` | Smaller English contracts, from about £12,000 (Contracts Finder) | OCDS API |
+| `uk_pcs` | Scottish contracts of every size (Public Contracts Scotland) | OCDS API, one month per request |
+| `uk_s2w` | Welsh contracts of every size (Sell2Wales) | Same platform and API as Scotland |
+| `nl_tenderned` | Dutch tenders, including many below the EU thresholds | TenderNed's public JSON feed (undocumented; override with `TENDERMATCH_TENDERNED_URL`) |
+| `es_placsp` | Spanish state, regional and local tenders (Plataforma de Contratación del Sector Público) | Atom feed of CODICE XML (override with `TENDERMATCH_PLACSP_URL`) |
+| `pl_bzp` | Polish tenders below the EU thresholds (BZP on e-Zamówienia) | Notice board API (undocumented; override with `TENDERMATCH_BZP_URL`) |
 
 Sources are queried in parallel, and one failing source doesn't stop the
 others. A source is skipped when the chosen countries exclude it.
-`tendermatch fetch --source uk_fts` fetches from just one.
+`tendermatch fetch --source uk_cf` fetches from just one.
 
-Above-threshold Dutch tenders appear on both TED and TenderNed, so you may
-see them twice.
+National portals other than TED can't filter by CPV code, so each keeps an
+in-memory cache of every open tender published in the last 30 days, loaded
+in the background at startup and refreshed every 25 minutes. Searches filter
+that cache locally.
+
+The same tender is often published on TED and on a national portal. Results
+are de-duplicated by country, title and buyer, keeping the copy with a
+closing date and the most CPV codes.
+
+The web app shows a coverage map: tap a country to see which portals cover
+it, how many open tenders each holds, and the matches from that country.
+The dot map is generated from Natural Earth (public domain) by
+`scripts/make_dot_map.py`.
+
+#### Markets without an open feed yet
+
+Many national portals have no open, key-free API (for example Ireland's
+eTenders, Norway's Doffin, Finland's Hilma, Belgium's e-Procurement) or
+publish only bulk files. Tenders from those countries above the EU
+thresholds still arrive through TED. Contributions for any portal with an
+open feed are welcome.
 
 ### Adding a portal
 

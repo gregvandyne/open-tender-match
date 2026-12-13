@@ -22,7 +22,7 @@
 
     <section class="panel" aria-labelledby="search-title">
       <h1 id="search-title">Find public tenders</h1>
-      <p class="hint">Add the CPV codes you sell under. We search TED (EU), Find a Tender (UK) and TenderNed (NL) live.</p>
+      <p class="hint">Add the CPV codes you sell under. We search TED and national portals across Europe. See the map for what each country covers.</p>
 
       <label class="field-label" for="cpv-input">CPV codes</label>
       <div class="chips" id="cpv-chips"></div>
@@ -61,6 +61,20 @@
         <button class="secondary" id="share-btn" type="button">Share</button>
       </div>
       <p class="error" id="form-error" role="alert" hidden></p>
+    </section>
+
+    <section class="map-card" id="map-card" aria-labelledby="map-title" hidden>
+      <div class="map-head">
+        <h2 id="map-title">Where we search</h2>
+        <ul class="legend">
+          <li><i class="dot nat"></i>EU tenders + national portal</li>
+          <li><i class="dot ted"></i>EU tenders (TED)</li>
+          <li><i class="dot off"></i>Not covered</li>
+          <li id="legend-dim" hidden><i class="dot nat dim"></i>Faded: not in this search</li>
+        </ul>
+      </div>
+      <div class="map-wrap"><svg id="map" role="group" aria-label="Map of Europe. Tap a country to see its portals and tenders."></svg></div>
+      <div class="country-panel" id="country-panel" hidden></div>
     </section>
 
     <section aria-live="polite">
