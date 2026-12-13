@@ -45,6 +45,9 @@ SOURCE_INFO: dict[str, SourceInfo] = {
                          "Welsh public contracts of every size", "https://www.sell2wales.gov.wales"),
     "nl_tenderned": SourceInfo("TenderNed (NL)", "NLD",
                                "Dutch tenders, including many below the EU thresholds", "https://www.tenderned.nl"),
+    "de_bkms": SourceInfo("Bekanntmachungsservice (DE)", "DEU",
+                          "German federal, state and municipal tenders, including below the EU thresholds",
+                          "https://oeffentlichevergabe.de"),
     "es_placsp": SourceInfo("Contratación del Sector Público (ES)", "ESP",
                             "Spanish state, regional and local tenders, most below the EU thresholds",
                             "https://contrataciondelsectorpublico.gob.es"),
@@ -67,6 +70,7 @@ def _module_fetch(name: str) -> Callable[..., Iterable[Notice]]:
         "uk_pcs": proactis.SCOTLAND.fetch,
         "uk_s2w": proactis.WALES.fetch,
         "nl_tenderned": nl_tenderned.fetch,
+        "de_bkms": de_bkms.fetch,
         "es_placsp": es_placsp.fetch,
         "pl_bzp": pl_bzp.fetch,
     }[name]
@@ -80,6 +84,7 @@ def caches() -> dict[str, Any]:
         "uk_pcs": proactis.SCOTLAND.CACHE,
         "uk_s2w": proactis.WALES.CACHE,
         "nl_tenderned": nl_tenderned.CACHE,
+        "de_bkms": de_bkms.CACHE,
         "es_placsp": es_placsp.CACHE,
         "pl_bzp": pl_bzp.CACHE,
     }
@@ -179,7 +184,7 @@ def fetch_all(
 
 # Imported eagerly (not inside worker threads) so parallel fetches never see a
 # half-initialised module.
-from . import es_placsp, nl_tenderned, pl_bzp, proactis, ted, uk_cf, uk_fts  # noqa: E402
+from . import de_bkms, es_placsp, nl_tenderned, pl_bzp, proactis, ted, uk_cf, uk_fts  # noqa: E402
 
 
 def cache_status() -> dict[str, dict[str, Any]]:

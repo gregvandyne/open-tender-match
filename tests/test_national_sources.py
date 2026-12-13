@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from tendermatch.models import Notice
-from tendermatch.sources import dedupe, es_placsp, pl_bzp, proactis, uk_cf
+from tendermatch.sources import de_bkms, dedupe, es_placsp, pl_bzp, proactis, uk_cf
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -105,7 +105,8 @@ def test_coverage_endpoint(tmp_path):
     data = c.get("/api/coverage").get_json()
     assert data["countries"]["GBR"] == ["uk_fts", "uk_cf", "uk_pcs", "uk_s2w"]
     assert data["countries"]["ESP"] == ["ted", "es_placsp"]
-    assert data["countries"]["DEU"] == ["ted"]
+    assert data["countries"]["DEU"] == ["ted", "de_bkms"]
+    assert data["countries"]["FRA"] == ["ted"]
     assert data["sources"]["ted"] == {"state": "live"}
     assert data["sources"]["pl_bzp"]["state"] in ("loading", "ok", "failed")
     meta = c.get("/api/meta").get_json()
@@ -181,3 +182,71 @@ def test_tls_reads_issuer_from_certificate(monkeypatch):
     pem = tls._intermediate_pem("api.example.test", 5)
     assert asked == ["http://ca.example.test/inter.crt"]
     assert pem == inter.public_bytes(Encoding.PEM)
+
+
+def test_germany_reads_eforms_day_export():
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("cn.xml", (FIX / "de_eforms_cn.xml").read_bytes())
+        zf.writestr("award.xml", b'<ContractAwardNotice xmlns="urn:x"><ID>a</ID></ContractAwardNotice>')
+        zf.writestr("broken.xml", b"<not xml")
+    calls = []
+
+    def route(url, params):
+        calls.append(params)
+        return FakeResp(content=buf.getvalue())
+
+    found = de_bkms.load(2, session=FakeSession(route))
+    assert calls[0]["format"] == "eforms.zip"
+    assert len(found) == 1
+    n = found[0]
+    assert n.title == "Telemedizin-Plattform für die Notaufnahme"
+    assert n.buyer == "Universitätsklinikum Musterstadt"
+    assert n.cpv_codes == ["48180000", "72212180"]
+    assert n.deadline == date(2027, 1, 22) and n.published == date(2026, 12, 11)
+    assert n.value_eur == 180000.0
+    assert n.url == "https://www.evergabe.example.de/unterlagen/123"
+
+
+def test_germany_skips_days_not_published_yet():
+    s = FakeSession(lambda url, params: FakeResp(status_code=404))
+    assert de_bkms.load_day(date.today(), session=s) is None
+
+
+def test_placsp_refresh_reads_only_new_pages():
+    from datetime import datetime, timezone
+
+    def feed(entries, nxt):
+        body = "".join(
+            f"<entry><id>{i}</id><title>{t}</title><updated>{u}</updated>"
+            f"<s:ContractFolderStatus xmlns:s='urn:s' xmlns:b='urn:b'><b:ContractFolderID>{i}</b:ContractFolderID>"
+            f"<b:ContractFolderStatusCode>{c}</b:ContractFolderStatusCode></s:ContractFolderStatus></entry>"
+            for i, t, u, c in entries)
+        link = f"<link rel='next' href='{nxt}'/>" if nxt else ""
+        return f"<feed xmlns='http://www.w3.org/2005/Atom'>{link}{body}</feed>".encode()
+
+    now = datetime.now(timezone.utc)
+    iso = lambda d: (now - timedelta(days=d)).isoformat()
+    pages = {
+        "p1": feed([("A", "new", iso(1), "PUB")], "p2"),
+        "p2": feed([("B", "older", iso(5), "PUB"), ("C", "ancient", iso(40), "PUB")], None),
+    }
+    calls = []
+
+    def route(url, params):
+        key = "p1" if url == es_placsp.BASE_URL else url
+        calls.append(key)
+        return FakeResp(content=pages[key])
+
+    state = es_placsp._State()
+    s = FakeSession(route)
+    first = es_placsp.load(30, session=s, state=state)
+    assert sorted(n.title for n in first) == ["new", "older"] and calls == ["p1", "p2"]
+    # A later refresh: A was closed (awarded); the feed is read only until known entries.
+    pages["p1"] = feed([("A", "new", iso(0), "ADJ"), ("A", "new", iso(1), "PUB")], "p2")
+    calls.clear()
+    second = es_placsp.load(30, session=s, state=state)
+    assert [n.title for n in second] == ["older"] and calls == ["p1"]

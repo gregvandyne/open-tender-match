@@ -114,6 +114,7 @@ URL can see your profile's matches.
 | `uk_pcs` | Scottish contracts of every size (Public Contracts Scotland) | OCDS API, one month per request |
 | `uk_s2w` | Welsh contracts of every size (Sell2Wales) | Same platform and API as Scotland |
 | `nl_tenderned` | Dutch tenders, including many below the EU thresholds | TenderNed's public JSON feed (undocumented; override with `TENDERMATCH_TENDERNED_URL`) |
+| `de_bkms` | German federal, state and municipal tenders, including below the EU thresholds (Bekanntmachungsservice) | Daily eForms export, CC0 (override with `TENDERMATCH_DE_URL`) |
 | `es_placsp` | Spanish state, regional and local tenders (Plataforma de Contratación del Sector Público) | Atom feed of CODICE XML (override with `TENDERMATCH_PLACSP_URL`) |
 | `pl_bzp` | Polish tenders below the EU thresholds (BZP on e-Zamówienia) | Notice board API (undocumented; override with `TENDERMATCH_BZP_URL`) |
 
@@ -124,7 +125,8 @@ others. A source is skipped when the chosen countries exclude it.
 National portals other than TED can't filter by CPV code, so each keeps an
 in-memory cache of every open tender published in the last 30 days, loaded
 in the background at startup and refreshed every 25 minutes. Searches filter
-that cache locally.
+that cache locally. Germany's daily exports and Spain's feed are read
+incrementally: only new days or new entries are fetched on refresh.
 
 The same tender is often published on TED and on a national portal. Results
 are de-duplicated by country, title and buyer, keeping the copy with a
@@ -137,9 +139,11 @@ The dot map is generated from Natural Earth (public domain) by
 
 #### Markets without an open feed yet
 
-Many national portals have no open, key-free API (for example Ireland's
-eTenders, Norway's Doffin, Finland's Hilma, Belgium's e-Procurement) or
-publish only bulk files. Tenders from those countries above the EU
+Many national portals have no open, key-free API for current tenders:
+Ireland's eTenders publishes only a periodic CSV, Austria's core data is
+spread over each buyer's own feed, Lithuania and Estonia publish award data
+rather than open calls, and Norway's Doffin, Finland's Hilma and Belgium's
+e-Procurement need a key or agreement. Tenders from those countries above the EU
 thresholds still arrive through TED. Contributions for any portal with an
 open feed are welcome.
 

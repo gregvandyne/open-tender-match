@@ -14,8 +14,9 @@ from __future__ import annotations
 import io
 import logging
 import os
+import threading
 import xml.etree.ElementTree as ET
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator
 
 import requests
@@ -98,38 +99,89 @@ def parse_feed(content: bytes) -> tuple[list[ET.Element], str | None]:
     return entries, nxt
 
 
-def load(days: int, session: requests.Session | None = None, timeout: float = 60.0) -> list[Notice]:
+class _State:
+    """Every tender seen so far, by contract folder: (last update, Notice if still open)."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.folders: dict[str, tuple[datetime, Notice | None]] = {}
+        self.newest: datetime | None = None
+        self.oldest: datetime | None = None  # how far back the feed has been read
+
+
+_STATE = _State()
+
+
+def _when(entry: ET.Element) -> datetime | None:
+    raw = _text(entry, "updated")
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def load(days: int, session: requests.Session | None = None, timeout: float = 60.0,
+         state: "_State | None" = None) -> list[Notice]:
+    """Open tenders updated in the last ``days`` days.
+
+    The feed is newest first. The first load reads back up to MAX_PAGES files;
+    later loads stop at the newest entry already seen, so refreshes are cheap.
+    """
     http = session or requests.Session()
-    since = (datetime.now(timezone.utc) - timedelta(days=days)).date()
+    state = state or (_State() if session is not None else _STATE)  # tests get a fresh state
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    with state.lock:
+        stop_at = state.newest if state.oldest is not None and state.oldest <= since else since
     url: str | None = BASE_URL
-    found: dict[str, Notice] = {}
     pages = seen = 0
+    newest = oldest = None
+    updates: dict[str, tuple[datetime, Notice | None]] = {}
     while url and pages < MAX_PAGES:
         resp = http.get(url, timeout=timeout)
         resp.raise_for_status()
         entries, nxt = parse_feed(resp.content)
         pages += 1
         seen += len(entries)
-        oldest: date | None = None
+        page_oldest = None
         for entry in entries:
-            updated = ocds.to_date(_text(entry, "updated"))
-            oldest = updated if oldest is None or (updated and updated < oldest) else oldest
-            n = parse_entry(entry)
-            key = _text(_child(entry, "ContractFolderStatus"), "ContractFolderID") or (n.id if n else "")
-            if n and key and key not in found:  # newest entry per tender wins
-                found[key] = n
-        if pages == 1 and entries and not found:
+            when = _when(entry)
+            if when is None:
+                continue
+            newest = when if newest is None or when > newest else newest
+            page_oldest = when if page_oldest is None or when < page_oldest else page_oldest
+            folder = _text(_child(entry, "ContractFolderStatus"), "ContractFolderID") or _text(entry, "id")
+            if folder and (folder not in updates or updates[folder][0] < when):
+                updates[folder] = (when, parse_entry(entry))
+        if pages == 1 and entries and not any(n for _, n in updates.values()):
             log.warning("PLACSP: %d entries but no open tenders on the first page; first entry tags: %s",
                         len(entries), [_local(c.tag) for c in entries[0]][:20])
-        if oldest and oldest < since:
+        if page_oldest:
+            oldest = page_oldest
+        if page_oldest and stop_at and page_oldest <= stop_at:
             break
         url = nxt if nxt != url else None
     else:
         if url:
             log.warning("PLACSP: stopped after %d pages; older notices may be missing", pages)
-    log.info("PLACSP (ES): %d open tenders from %d entries in the last %d days (%d pages)",
-             len(found), seen, days, pages)
-    return list(found.values())
+
+    with state.lock:
+        for folder, (when, notice) in updates.items():
+            cur = state.folders.get(folder)
+            if cur is None or cur[0] <= when:
+                state.folders[folder] = (when, notice)
+        if newest and (state.newest is None or newest > state.newest):
+            state.newest = newest
+        if oldest and (state.oldest is None or oldest < state.oldest):
+            state.oldest = oldest
+        horizon = datetime.now(timezone.utc) - timedelta(days=31)
+        for folder in [f for f, (w, _) in state.folders.items() if w < horizon]:
+            del state.folders[folder]
+        found = [n for w, n in state.folders.values() if n is not None and w >= since]
+        covered = state.oldest
+    log.info("PLACSP (ES): %d open tenders in the last %d days (%d entries read, %d pages; feed read back to %s)",
+             len(found), days, seen, pages, covered.date() if covered else "-")
+    return found
 
 
 CACHE = WindowCache(load)
