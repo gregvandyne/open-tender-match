@@ -17,7 +17,7 @@ from typing import Any, Callable, Iterator
 import requests
 
 from ..models import Notice
-from . import ocds
+from . import ocds, tls
 from .cache import WindowCache
 
 log = logging.getLogger("tendermatch")
@@ -55,8 +55,8 @@ class Portal:
         latest: dict[str, Notice] = {}
         seen = 0
         for month in months_back(days):
-            resp = http.get(f"{self.api}/v1/Notices",
-                            params={"dateFrom": month, "noticeType": 2, "outputType": 0}, timeout=timeout)
+            resp = tls.get(http, f"{self.api}/v1/Notices",
+                           params={"dateFrom": month, "noticeType": 2, "outputType": 0}, timeout=timeout)
             resp.raise_for_status()
             releases = ocds.releases_in(resp.json())
             seen += len(releases)

@@ -11,8 +11,8 @@ FIX = Path(__file__).parent / "fixtures"
 
 
 class FakeResp:
-    def __init__(self, payload=None, content=b""):
-        self.payload, self.content = payload, content
+    def __init__(self, payload=None, content=b"", status_code=200):
+        self.payload, self.content, self.status_code = payload, content, status_code
 
     def raise_for_status(self):
         pass
@@ -25,7 +25,7 @@ class FakeSession:
     def __init__(self, route):
         self.route, self.calls = route, []
 
-    def get(self, url, params=None, timeout=None):
+    def get(self, url, params=None, timeout=None, **kwargs):
         self.calls.append((url, params))
         return self.route(url, params)
 
@@ -111,3 +111,73 @@ def test_coverage_endpoint(tmp_path):
     meta = c.get("/api/meta").get_json()
     assert meta["sources"]["es_placsp"]["country"] == "ESP"
     assert c.get("/static/europe-dots.json").status_code == 200
+
+
+def test_bzp_keeps_newer_days_when_rate_limited():
+    day = json.loads((FIX / "pl_bzp_day.json").read_text())
+    calls = []
+
+    def route(url, params):
+        calls.append(params["PublicationDateTo"])
+        return FakeResp(day) if len(calls) == 1 else FakeResp([], status_code=403)
+
+    found = pl_bzp.load(5, session=FakeSession(route))
+    assert len(found) == 1 and len(calls) == 2
+
+
+def test_tls_retries_with_downloaded_intermediate(monkeypatch):
+    import requests
+
+    from tendermatch.sources import tls
+
+    seen = []
+
+    class S:
+        def get(self, url, **kw):
+            seen.append(kw.get("verify"))
+            if "verify" not in kw:
+                raise requests.exceptions.SSLError("certificate verify failed: unable to get local issuer certificate")
+            return "ok"
+
+    monkeypatch.setattr(tls, "bundle_for", lambda host: f"/tmp/{host}.pem")
+    assert tls.get(S(), "https://api.example.test/v1/Notices", timeout=5) == "ok"
+    assert seen == [None, "/tmp/api.example.test.pem"]
+
+
+def test_tls_reads_issuer_from_certificate(monkeypatch):
+    import datetime as dt
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.serialization import Encoding
+    from cryptography.x509.oid import AuthorityInformationAccessOID, NameOID
+
+    from tendermatch.sources import tls
+
+    def cert(cn, aia=None):
+        key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
+        b = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+             .serial_number(1).not_valid_before(dt.datetime(2026, 1, 1)).not_valid_after(dt.datetime(2027, 1, 1)))
+        if aia:
+            b = b.add_extension(x509.AuthorityInformationAccess([x509.AccessDescription(
+                AuthorityInformationAccessOID.CA_ISSUERS, x509.UniformResourceIdentifier(aia))]), critical=False)
+        return b.sign(key, hashes.SHA256())
+
+    leaf = cert("api.example.test", aia="http://ca.example.test/inter.crt")
+    inter = cert("Example Intermediate")
+    monkeypatch.setattr(tls.ssl, "get_server_certificate",
+                        lambda addr, timeout=None: leaf.public_bytes(Encoding.PEM).decode())
+
+    class R:
+        content = inter.public_bytes(Encoding.DER)
+
+        def raise_for_status(self):
+            pass
+
+    asked = []
+    monkeypatch.setattr(tls.requests, "get", lambda url, timeout=None: asked.append(url) or R())
+    pem = tls._intermediate_pem("api.example.test", 5)
+    assert asked == ["http://ca.example.test/inter.crt"]
+    assert pem == inter.public_bytes(Encoding.PEM)
