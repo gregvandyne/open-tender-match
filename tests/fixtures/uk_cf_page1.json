@@ -1,0 +1,28 @@
+{
+  "uri": "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search",
+  "releases": [
+    {
+      "ocid": "ocds-b5fd17-1f9b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "id": "ocds-b5fd17-1f9b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d-1",
+      "date": "2026-12-10T09:00:00Z",
+      "tag": ["tender"],
+      "buyer": {"name": "Leeds Community Healthcare NHS Trust"},
+      "tender": {
+        "title": "Digital patient triage tool",
+        "description": "Online triage software for community clinics.",
+        "status": "active",
+        "classification": {"scheme": "CPV", "id": "48180000"},
+        "tenderPeriod": {"endDate": "2027-01-20T12:00:00Z"},
+        "value": {"amount": 90000, "currency": "GBP"}
+      }
+    },
+    {
+      "ocid": "ocds-b5fd17-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      "id": "ocds-b5fd17-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee-1",
+      "date": "2026-12-09T09:00:00Z",
+      "tag": ["award"],
+      "tender": {"title": "Old award", "classification": {"scheme": "CPV", "id": "48180000"}}
+    }
+  ],
+  "links": {}
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "objectId": "08dd1234-aaaa-bbbb-cccc-1234567890ab",
+    "noticeType": "ContractNotice",
+    "noticeNumber": "2026/BZP 00612345",
+    "orderObject": "Dostawa systemu informatycznego dla szpitala",
+    "cpvCode": "48180000-3 (Pakiety oprogramowania medycznego),72212180-8 (Usługi opracowywania oprogramowania medycznego)",
+    "organizationName": "Szpital Wojewódzki",
+    "organizationCity": "Poznań",
+    "publicationDate": "2026-12-11T08:00:00Z",
+    "submittingOffersDate": "2027-01-05T10:00:00Z"
+  },
+  {"objectId": "x", "noticeType": "TenderResultNotice", "noticeNumber": "2026/BZP 0001", "orderObject": "Wynik"}
+]

@@ -10,6 +10,9 @@ import sys
 from .matching import match_notices
 from .profile import Profile
 from .store import Store
+from .sources import SOURCES
+
+SOURCE_NAMES = list(SOURCES)
 
 
 def _common(p: argparse.ArgumentParser) -> None:
@@ -110,9 +113,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="tendermatch", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("fetch", help="Fetch recent notices from TED, Find a Tender (UK) and TenderNed (NL)")
+    p = sub.add_parser("fetch", help="Fetch recent notices from TED and the national portals")
     _common(p)
-    p.add_argument("--source", choices=["all", "ted", "uk_fts", "nl_tenderned"], default="all")
+    p.add_argument("--source", choices=["all", *SOURCE_NAMES], default="all")
     p.add_argument("--days", type=int, default=3)
     p.add_argument("--limit", type=int, default=500)
     p.add_argument("--all-countries", action="store_true", help="Ignore the profile's country list")

@@ -24,6 +24,25 @@ class WindowCache:
         self._entries: dict[int, tuple[float, list[Notice]]] = {}
         self._lock = threading.Lock()  # guards _entries
         self._load_lock = threading.Lock()  # one load at a time per source
+        self._failed = False
+
+    def _store(self, days: int, notices: list[Notice]) -> None:
+        with self._lock:
+            self._entries = {d: e for d, e in self._entries.items() if d > days}
+            self._entries[days] = (time.monotonic(), notices)
+            self._failed = False
+
+    def mark_failed(self) -> None:
+        self._failed = True
+
+    def status(self) -> dict:
+        """For the coverage map: loaded or not, and open tenders held (largest window)."""
+        with self._lock:
+            if not self._entries:
+                return {"state": "failed" if self._failed else "loading", "notices": 0}
+            days = max(self._entries)
+            notices = self._entries[days][1]
+        return {"state": "ok", "notices": len(notices), "days": days}
 
     def _lookup(self, days: int) -> list[Notice] | None:
         now = time.monotonic()
@@ -43,19 +62,19 @@ class WindowCache:
             hit = self._lookup(days)  # another thread may have loaded it meanwhile
             if hit is not None:
                 return hit
-            notices = self.loader(days)
-            with self._lock:
-                self._entries = {d: e for d, e in self._entries.items() if d > days}
-                self._entries[days] = (time.monotonic(), notices)
+            try:
+                notices = self.loader(days)
+            except Exception:
+                self._failed = True
+                raise
+            self._store(days, notices)
             return notices
 
     def refresh(self, days: int) -> int:
         """Reload ``days`` now (used by the background warm-up). Returns the notice count."""
         with self._load_lock:
             notices = self.loader(days)
-            with self._lock:
-                self._entries = {d: e for d, e in self._entries.items() if d > days}
-                self._entries[days] = (time.monotonic(), notices)
+            self._store(days, notices)
         return len(notices)
 
     def clear(self) -> None:

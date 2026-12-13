@@ -26,7 +26,7 @@ from .matching import match_notices
 from .profile import Profile
 from .reference import COUNTRIES, CPV_LABELS
 from .search import ALLOWED_DAYS, Fetcher, SearchError, SearchRequest, SearchService, SourcesUnavailable
-from .sources import SOURCES
+from .sources import NOT_ON_TED, SOURCE_INFO, SOURCES, cache_status
 from .store import Store
 
 log = logging.getLogger("tendermatch")
@@ -110,7 +110,8 @@ def create_app(profile: Profile | None = None, store: Store | None = None,
             "countries": COUNTRIES,
             "certifications": [{"id": r.id, "label": r.label} for r in requirements.RULES],
             "days": list(ALLOWED_DAYS),
-            "sources": {k: v[0] for k, v in SOURCES.items()},
+            "sources": {k: {"label": v.label, "country": v.country, "scope": v.scope, "site": v.site}
+                        for k, v in SOURCE_INFO.items()},
             "default_search": {
                 "name": prof.name,
                 "cpv_codes": prof.cpv_codes,
@@ -135,6 +136,7 @@ def create_app(profile: Profile | None = None, store: Store | None = None,
             "matches": [m.to_dict() for m in matches[:100]],
             "total_matches": len(matches),
             "fetched": len(result.notices),
+            "duplicates": result.duplicates,
             "sources": {k: {"label": SOURCES.get(k, (k,))[0], "count": v} for k, v in result.counts.items()},
             "source_errors": list(result.errors.values()),
             "cached": cached,
@@ -177,6 +179,20 @@ def create_app(profile: Profile | None = None, store: Store | None = None,
         if n is None:
             abort(404)
         return jsonify(n.to_dict())
+
+    @app.get("/api/coverage")
+    def api_coverage():
+        """Which portals cover each country, and how many open tenders each portal holds now."""
+        status = cache_status()
+        countries = {}
+        for code in COUNTRIES:
+            names = [k for k, v in SOURCE_INFO.items()
+                     if v.country == code or (v.country is None and code not in NOT_ON_TED)]
+            countries[code] = names
+        return jsonify({
+            "countries": countries,
+            "sources": {k: status.get(k, {"state": "live"}) for k in SOURCE_INFO},
+        })
 
     @app.get("/healthz")
     def healthz():
